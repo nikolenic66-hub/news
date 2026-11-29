@@ -10,7 +10,7 @@
 - Review found that the promo-code scanner in the draft branch parsed Google/Bing RSS candidates without applying the existing restricted-source filter, despite the monitoring docs stating that FCMHub, FC Mobile Forum, FC Index and Regista XI should be excluded.
 - Added a guard to skip entries when the RSS source name, source URL or article URL identifies one of those restricted sources, and a mocked regression test for an FCMHub code candidate.
 - Limitation: RSS aggregators may omit publisher metadata or hide the final article URL; the filter is best-effort, not a guarantee of complete source attribution. No new provider or scraping was added.
-- Verification pending GitHub Actions for the latest code commit. No merge/deploy.
+- Verification: GitHub Actions run [46250061345](https://github.com/nikolenic66-hub/news/actions/runs/46250061345) for code commit `3582e41a27d4483e33e1cf3d347275e7b157ac10` passed `compileall` and all 49 unit tests; the RSS regression uses mocked feeds. Documentation-only CI runs `46250031263` and `46250021721` also passed. No merge/deploy.
 
 
 ### 2026-11-28 — Promo-code regression coverage
