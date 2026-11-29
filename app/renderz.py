@@ -295,7 +295,7 @@ async def secondary_player_search(message: str, client) -> str:
             if age_seconds < -2 * 3600 or age_seconds > 7 * 24 * 3600:
                 continue
             if title and link:
-                items.append(f"- {title} ({pubdate}): {description} Ссылка: {link")
+                items.append(f"- {title} ({pubdate}): {description} Ссылка: {link}")
         if not items:
             return "Вторичный поиск Bing News: свежих результатов по карточкам не найдено."
         return (
