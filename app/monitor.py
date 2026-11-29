@@ -290,7 +290,7 @@ async def check_news_once(client):
 
 async def monitor_loop(client, send_alert):
     log.info(
-        "FC Mobile monitor started; promo codes every %s seconds (10/day), news every %s seconds",
+        "FC Mobile monitor started; promo codes every %s seconds, news every %s seconds",
         PROMO_CHECK_SECONDS,
         NEWS_CHECK_SECONDS,
     )
