@@ -232,6 +232,12 @@ async def check_promo_codes_once(client, send_alert):
         try:
             feed = await _get_text(client, url)
             for entry in parse_rss(feed):
+                if _is_disallowed_source(entry):
+                    log.info(
+                        "Promo item skipped from restricted source: %s",
+                        entry.get("source") or source_name,
+                    )
+                    continue
                 for code in _codes_from_recent_article(entry):
                     if code in seen_this_cycle:
                         continue
