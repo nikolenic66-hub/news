@@ -546,3 +546,10 @@ Tests added for exact-token matching, multi-word names, accented names, OVR-only
 - **Failure mode:** if no enabled group exists or every Telegram send fails, the code is already persisted. The unique `promo_codes.code` key makes later scans treat it as seen, so it will not be re-alerted. This is a confirmed logic path; occurrence in the live Amvera runtime is not verified.
 - **Severity:** High — code discovery may succeed but notification can be permanently lost.
 - **Next step:** design a persisted pending/delivered status and retry policy. This needs explicit approval because it changes database state/schema. A simple save-after-send reorder is not a full fix and can create duplicate alerts if persistence fails after Telegram succeeds. No DB or code changes were made for this issue.
+
+
+
+### 2026-11-29 — RenderZ bounded scan and secondary freshness
+- **Confirmed limitation:** the on-demand RenderZ parser scans the public list page and up to eight paginated pages; it does not apply the site search/filter query. The live public list currently exposes server-rendered card labels, so parsing is plausible, but cards outside that bounded page window may be missed. The actual bot HTTP request was not run from Amvera.
+- **Small safe fix in PR #3:** Bing News player/card fallback now accepts only dated items from the past seven days, tolerating at most two hours of future clock skew. Missing/invalid dates, older articles and implausibly future-dated items are discarded. Fallback remains unverified publication links, never verified OVR/stats.
+- **Regression:** added a mocked RSS test covering fresh, stale, undated and future items. CI is pending for this code change.
