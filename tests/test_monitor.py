@@ -116,6 +116,28 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("FRIDAYFRENZY", alert.await_args.args[0])
         self.assertIn("Bing News promo-code search", alert.await_args.args[0])
 
+    async def test_promo_scan_skips_restricted_publisher_sources(self):
+        from unittest.mock import AsyncMock, patch
+
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(minutes=5))
+        restricted_feed = f"""<rss><channel><item>
+            <title>FC Mobile redeem codes: RESTRICTEDCODE</title>
+            <link>https://fcmhub.com/codes</link>
+            <description>New redeem code: RESTRICTEDCODE</description>
+            <pubDate>{recent}</pubDate>
+            <source url="https://fcmhub.com/codes">FCMHub</source>
+        </item></channel></rss>"""
+
+        alert = AsyncMock()
+        with patch.object(monitor, "_get_text", new=AsyncMock(return_value=restricted_feed)) as fetch:
+            with patch.object(monitor, "save_promo_code", new=AsyncMock(return_value=True)) as save:
+                count = await monitor.check_promo_codes_once(object(), alert)
+
+        self.assertEqual(count, 0)
+        self.assertEqual(fetch.await_count, 2)
+        save.assert_not_awaited()
+        alert.assert_not_awaited()
+
     async def test_promo_scan_deduplicates_codes_found_in_both_feeds(self):
         from unittest.mock import AsyncMock, patch
 
