@@ -30,3 +30,8 @@
 
 ## Known delivery reliability issue (confirmed by source review, runtime not verified)
 The promo-code monitor currently persists a newly found code before broadcasting it. Telegram send failures are caught and logged by the broadcaster, which does not return a success/failure status. If no enabled group is found or all deliveries fail, the saved code is deduplicated on later scans and the alert is not retried. Fixing this robustly requires a persisted delivery state/retry policy and separate approval for database changes; simply swapping send/save order can cause duplicate alerts if persistence fails after a successful send.
+
+
+## Coverage tradeoff: 48-hour promo-code window
+The 48-hour age filter (and Google query `when:2d`) intentionally excludes older articles. That can miss codes that remain active beyond two days: on 29 November, FCMHub (updated that day) and RenderZ (updated 27 November) still list `FOOTBALLFEAST`, dated 26 November. `COMINGHOME` status conflicts across these pages (RenderZ says active; FCMHub says expired). This is only community-list evidence, not EA validation. A longer horizon may improve recall but also increase expired-code false positives; no provider or window change is approved in this audit.
+Sources: https://fcmhub.com/codes and https://renderz.app/redeem-codes
