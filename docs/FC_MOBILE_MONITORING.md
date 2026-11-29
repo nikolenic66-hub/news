@@ -26,3 +26,7 @@
 - Опрос выполняется внутри текущего процесса Amvera, без отдельного сервера и новой БД.
 - Промокоды проверяются по Google News и Bing News RSS каждые 10 минут; учитываются только датированные публикации за последние 48 часов. Остальные RSS-новости — раз в 15 минут. Поиск по конкретному вопросу ограничен одним запросом в 90 секунд. Используются HTTP GET запросы, без платных API.
 - Для постоянной истории SQLite должна находиться на подключённом persistent storage.
+
+
+## Known delivery reliability issue (confirmed by source review, runtime not verified)
+The promo-code monitor currently persists a newly found code before broadcasting it. Telegram send failures are caught and logged by the broadcaster, which does not return a success/failure status. If no enabled group is found or all deliveries fail, the saved code is deduplicated on later scans and the alert is not retried. Fixing this robustly requires a persisted delivery state/retry policy and separate approval for database changes; simply swapping send/save order can cause duplicate alerts if persistence fails after a successful send.
