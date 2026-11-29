@@ -148,7 +148,7 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("https://example.com/stale", result)
         self.assertNotIn("https://example.com/undated", result)
         self.assertNotIn("https://example.com/future", result)
-        self.assertFalse(is_verified_player_context(result)
+        self.assertFalse(is_verified_player_context(result))
 
     async def test_secondary_search_returns_publication_links_without_verified_stats(self):
         from unittest.mock import AsyncMock
