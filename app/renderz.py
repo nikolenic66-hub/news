@@ -7,9 +7,11 @@ controls. Keep requests low-volume and cache results.
 from __future__ import annotations
 
 import asyncio
+import email.utils
 import logging
 import re
 import time
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import quote_plus, urljoin
 import xml.etree.ElementTree as ET
@@ -243,6 +245,22 @@ def _extract_search_query(message: str) -> str:
 
 
 
+def _parse_rss_pubdate(value: str):
+    """Parse RSS publication dates into UTC; return None for missing/invalid dates."""
+    if not value:
+        return None
+    try:
+        parsed = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError, OverflowError):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
 async def secondary_player_search(message: str, client) -> str:
     """Fetch recent player/card discussion links from Bing News RSS as a fallback.
     This is context only, never a source of verified card OVR/stats.
@@ -269,8 +287,15 @@ async def secondary_player_search(message: str, client) -> str:
             description = re.sub(r"<[^>]+>", " ", entry.findtext("description") or "")
             description = " ".join(description.split())[:300]
             pubdate = (entry.findtext("pubDate") or "").strip()
+            published = _parse_rss_pubdate(pubdate)
+            if not published:
+                continue
+            age_seconds = (datetime.now(timezone.utc) - published).total_seconds()
+            # Keep fallback leads current; tolerate a small clock skew, but not old or future articles.
+            if age_seconds < -2 * 3600 or age_seconds > 7 * 24 * 3600:
+                continue
             if title and link:
-                items.append(f"- {title} ({pubdate or 'дата не указана'}): {description} Ссылка: {link}")
+                items.append(f"- {title} ({pubdate}): {description} Ссылка: {link")
         if not items:
             return "Вторичный поиск Bing News: свежих результатов по карточкам не найдено."
         return (
