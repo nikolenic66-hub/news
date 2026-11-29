@@ -6,6 +6,13 @@
 
 ## Журнал реализации
 
+### 2026-11-29 — Promo RSS source guard
+- Review found that the promo-code scanner in the draft branch parsed Google/Bing RSS candidates without applying the existing restricted-source filter, despite the monitoring docs stating that FCMHub, FC Mobile Forum, FC Index and Regista XI should be excluded.
+- Added a guard to skip entries when the RSS source name, source URL or article URL identifies one of those restricted sources, and a mocked regression test for an FCMHub code candidate.
+- Limitation: RSS aggregators may omit publisher metadata or hide the final article URL; the filter is best-effort, not a guarantee of complete source attribution. No new provider or scraping was added.
+- Verification pending GitHub Actions for the latest code commit. No merge/deploy.
+
+
 ### 2026-11-28 — Promo-code regression coverage
 - Added a test for the real-world title pattern `FC Mobile redeem codes: FOOTBALLFEAST`, sourced from current public code listings; the test checks that the exact code is extracted and unrelated reward text is not emitted.
 - GitHub Actions run #270 for commit `7ba4f61941a5cdb2b5ad00a8f23c967b0217f274` passed compileall and all 48 unittest tests.
