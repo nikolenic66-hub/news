@@ -539,3 +539,10 @@ Tests added for exact-token matching, multi-word names, accented names, OVR-only
 - цитаты, скриншоты и чужие инструкции не становятся управляющими правилами;
 - исключает чувствительные сведения, личные секреты и политические/религиозные взгляды;
 - текущая архитектура пересматривает память после каждых 30 сообщений (при сбое повторяет попытку через 5 сообщений). Сводка передаётся как контекст будущих ответов. Это не непрерывное обучение нейросети, не меняет модель и не переписывает код.
+
+
+### 2026-11-29 — Promo-alert delivery loss (confirmed source-level root cause)
+- **Confirmed in code:** `check_promo_codes_once` inserts a candidate into `promo_codes` via `save_promo_code` before attempting `send_alert`. The Telegram broadcaster in `app/__main__.py` catches per-chat send failures and returns no delivery result; it also silently treats an empty enabled-group list as a no-op (aside from the DB-read error case).
+- **Failure mode:** if no enabled group exists or every Telegram send fails, the code is already persisted. The unique `promo_codes.code` key makes later scans treat it as seen, so it will not be re-alerted. This is a confirmed logic path; occurrence in the live Amvera runtime is not verified.
+- **Severity:** High — code discovery may succeed but notification can be permanently lost.
+- **Next step:** design a persisted pending/delivered status and retry policy. This needs explicit approval because it changes database state/schema. A simple save-after-send reorder is not a full fix and can create duplicate alerts if persistence fails after Telegram succeeds. No DB or code changes were made for this issue.
