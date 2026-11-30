@@ -572,3 +572,9 @@ Sources: [EA Forums — FOOTBALLFEAST](https://forums.ea.com/discussions/fc-mobi
 - **Confirmed source-level dedupe edge case:** `promo_codes.code` is the SQLite primary key. `save_promo_code` uses `INSERT OR IGNORE`, updates `last_seen` on duplicates, but returns false for duplicates. The monitor sends alerts only for inserted rows, so a freshly reissued/reposted code will not trigger another alert. No live reissue scenario was verified. Correcting this needs a defined re-alert policy; schema/state changes remain approval-gated.
 - **Main fallback freshness gap:** `app/renderz.py` on main's Bing News player/card fallback does not reject missing, stale or future RSS dates. PR #3's branch adds a 7-day window and rejects undated/stale/future records; CI #284 passed the 50-test suite. This change is not active on main.
 - **RenderZ public card lookup:** live public `/players` page renders visible server-side card labels and has filters/pagination; the bot's parser does not use those filters and scans at most eight pages. Cards beyond that page range can be missed; live server-side bot requests remain unverified.
+
+
+### 2026-11-30 — Russian promo phrasing and headline false positives (branch-only fix)
+- The current `main` detector accepts only English promo-code phrases, so Russian posts like “новый промокод” are source-level false negatives. PR #3 branch now recognizes common Russian “новый код/промокод”, “код FC Mobile”, and release/availability phrasing.
+- Added stopwords `FOOTBALL`, `LITTLE`, `SOMETHING` to avoid treating ordinary words from EA's “A little football feast”/“A little something” headlines as code candidates when the real code is in the snippet.
+- Added two deterministic mocked tests: Russian code wording and ordinary headline-token false positives. CI [#286](https://github.com/nikolenic66-hub/news/actions/runs/46417640528) passed compileall and all 52 tests. Changes remain in PR #3, not main or deployed.
