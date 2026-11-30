@@ -43,3 +43,9 @@ Sources: https://fcmhub.com/codes and https://renderz.app/redeem-codes
 - `COMINGHOME` спорный: RenderZ ещё отображает active (страница датирована 27 ноября), FCMMobileTools/FCMHub — expired; EA пост старше 48 часов. Не считать подтверждённо действующим.
 - Порог не расширялся: требуется баланс recall/expired false positives.
 Sources: https://forums.ea.com/discussions/fc-mobile-general-discussion-pt/um-pequeno-banquete-de-futebol-por-nossa-conta-%F0%9F%8D%BD%EF%B8%8F/13900715 ; https://forums.ea.com/discussions/fc-mobile-general-discussion-en/a-little-something-for-you-this-black-friday-%F0%9F%8E%81/13900677 ; https://forums.ea.com/discussions/fc-mobile-general-discussion-en/england-won-the-rivals-community-poll/13893163 ; https://fcmobiletools.online/redeem-codes ; https://fcmhub.com/codes ; https://renderz.app/redeem-codes
+
+
+### Additional source-level gaps found on 30 November
+- Duplicate/reissued code: `promo_codes.code` is unique; duplicate `save_promo_code` calls update `last_seen` but return false, and alerts are only sent on insert. A code reposted/reissued therefore cannot produce a fresh alert under current dedupe policy. No DB policy/schema change made.
+- In main, RenderZ's Bing RSS fallback includes the top five items without date filtering. PR #3 adds a 7-day published-date filter (rejects undated, older, or future results); CI #284 is green, but this is branch-only.
+- Public RenderZ `/players` HTML was opened today and shows visible server-rendered cards plus filter/pagination controls. The bot still scans only the first eight pages and does not apply the site filters.
