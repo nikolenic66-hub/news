@@ -81,6 +81,28 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
             ["FOOTBALLFEAST"],
         )
 
+    def test_promo_article_recognizes_russian_new_code_phrase(self):
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(minutes=5))
+        self.assertEqual(
+            _codes_from_recent_article({
+                "title": "Новый промокод FC Mobile: WINTER2026",
+                "summary": "Вышел новый промокод WINTER2026 для наград",
+                "published": recent,
+            }),
+            ["WINTER2026"],
+        )
+
+    def test_promo_article_ignores_common_headline_words(self):
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(minutes=5))
+        self.assertEqual(
+            _codes_from_recent_article({
+                "title": "A little football feast, on us!",
+                "summary": "Redeem code FOOTBALLFEAST to claim a pack in FC Mobile",
+                "published": recent,
+            }),
+            ["FOOTBALLFEAST"],
+        )
+
     def test_promo_article_accepts_fc_mobile_code_title_and_ignores_pack_words(self):
         recent = format_datetime(datetime.now(timezone.utc) - timedelta(minutes=5))
         self.assertEqual(
