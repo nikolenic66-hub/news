@@ -35,3 +35,11 @@ The promo-code monitor currently persists a newly found code before broadcasting
 ## Coverage tradeoff: 48-hour promo-code window
 The 48-hour age filter (and Google query `when:2d`) intentionally excludes older articles. That can miss codes that remain active beyond two days: on 29 November, FCMHub (updated that day) and RenderZ (updated 27 November) still list `FOOTBALLFEAST`, dated 26 November. `COMINGHOME` status conflicts across these pages (RenderZ says active; FCMHub says expired). This is only community-list evidence, not EA validation. A longer horizon may improve recall but also increase expired-code false positives; no provider or window change is approved in this audit.
 Sources: https://fcmhub.com/codes and https://renderz.app/redeem-codes
+
+
+### Проверка статуса на 30 ноября 2026
+- `FOOTBALLFEAST` опубликован официальным EA Community Manager 3 дня назад, но FCMobileTools (обновлено 30 ноября) и FCMHub (29 ноября) всё ещё перечисляют его активным. Поэтому ограничение `when:2d` + 48 часов может пропустить код, который сторонние списки продолжают считать активным. EA announcement подтверждает выпуск, не redemption.
+- `FRIDAYFRENZY` — официальный EA Community Manager announcement; FCMobileTools указывает active на 30 ноября.
+- `COMINGHOME` спорный: RenderZ ещё отображает active (страница датирована 27 ноября), FCMMobileTools/FCMHub — expired; EA пост старше 48 часов. Не считать подтверждённо действующим.
+- Порог не расширялся: требуется баланс recall/expired false positives.
+Sources: https://forums.ea.com/discussions/fc-mobile-general-discussion-pt/um-pequeno-banquete-de-futebol-por-nossa-conta-%F0%9F%8D%BD%EF%B8%8F/13900715 ; https://forums.ea.com/discussions/fc-mobile-general-discussion-en/a-little-something-for-you-this-black-friday-%F0%9F%8E%81/13900677 ; https://forums.ea.com/discussions/fc-mobile-general-discussion-en/england-won-the-rivals-community-poll/13893163 ; https://fcmobiletools.online/redeem-codes ; https://fcmhub.com/codes ; https://renderz.app/redeem-codes
