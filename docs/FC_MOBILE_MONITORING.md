@@ -49,3 +49,7 @@ Sources: https://forums.ea.com/discussions/fc-mobile-general-discussion-pt/um-pe
 - Duplicate/reissued code: `promo_codes.code` is unique; duplicate `save_promo_code` calls update `last_seen` but return false, and alerts are only sent on insert. A code reposted/reissued therefore cannot produce a fresh alert under current dedupe policy. No DB policy/schema change made.
 - In main, RenderZ's Bing RSS fallback includes the top five items without date filtering. PR #3 adds a 7-day published-date filter (rejects undated, older, or future results); CI #284 is green, but this is branch-only.
 - Public RenderZ `/players` HTML was opened today and shows visible server-rendered cards plus filter/pagination controls. The bot still scans only the first eight pages and does not apply the site filters.
+
+
+### Promo phrase detection update (30 Nov, PR branch only)
+The main detector is English-phrase-only. PR #3 adds common Russian promo-code phrases and excludes ordinary title words `FOOTBALL`, `LITTLE`, and `SOMETHING` from code candidates. Two mocked regression tests cover Russian wording and headline false positives. CI #286 passed 52 tests: https://github.com/nikolenic66-hub/news/actions/runs/46417640528. Not merged or deployed.`;
