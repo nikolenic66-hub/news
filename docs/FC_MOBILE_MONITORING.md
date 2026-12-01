@@ -53,3 +53,11 @@ Sources: https://forums.ea.com/discussions/fc-mobile-general-discussion-pt/um-pe
 
 ### Promo phrase detection update (30 Nov, PR branch only)
 The main detector is English-phrase-only. PR #3 adds common Russian promo-code phrases and excludes ordinary title words `FOOTBALL`, `LITTLE`, and `SOMETHING` from code candidates. Two mocked regression tests cover Russian wording and headline false positives. CI #286 passed 52 tests: https://github.com/nikolenic66-hub/news/actions/runs/46417640528. Not merged or deployed.`;
+
+
+### EA social-only code announcements — 1 December 2026
+- The scheduled promo-code scan uses Google News RSS and Bing News RSS. There is no direct monitor for EA's social accounts; these aggregators may surface social posts but this is not guaranteed.
+- Today, `CYBERSHARDS` was found in a mirrored feed of the official `@EASFCMOBILE` post. The post itself was not directly accessible on X in this audit, the live RSS feeds could not be fetched here, and EA redemption was not tested. FCMHub's page updated 1 December lists `PENTACAMPEAO`, `FRIDAYFRENZY`, and `FOOTBALLFEAST` but omits `CYBERSHARDS`; this discrepancy is tracker coverage, not proof of validity.
+- A mocked parser regression now checks the actual social-post phrasing (`Something extra to power up your squad — Redeem code CYBERSHARDS`). CI #291 passed 54 tests. This verifies extraction logic only, not whether live RSS returns the post.
+- Direct social monitoring would be a source/provider change and remains pending separate approval.
+Sources: https://fcmhub.com/codes ; mirrored EA social feed: https://www.sotwe.com/firsthalfyt?lang=en and https://www.sotwe.com/srkanekar05
