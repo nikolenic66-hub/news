@@ -114,6 +114,17 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
             ["FRIDAYFRENZY"],
         )
 
+    def test_promo_article_accepts_pentacampeao_headline_without_redeem_phrase(self):
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(minutes=5))
+        self.assertEqual(
+            _codes_from_recent_article({
+                "title": "FC Mobile code: PENTACAMPEAO — free 119-120 OVR Brazil Player Pack",
+                "summary": "Brazil wins Rivals Week 2 poll",
+                "published": recent,
+            }),
+            ["PENTACAMPEAO"],
+        )
+
     async def test_promo_scan_finds_code_from_bing_when_google_feed_is_empty(self):
         from unittest.mock import AsyncMock, patch
 
