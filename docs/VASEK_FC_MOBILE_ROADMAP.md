@@ -584,3 +584,8 @@ Sources: [EA Forums — FOOTBALLFEAST](https://forums.ea.com/discussions/fc-mobi
 - Current public trackers report the new `PENTACAMPEAO` code (119–120 OVR Brazil Player Pack) as active on 1 Dec; RenderZ and FCMHub list it. FCMobileTools' last update shown as 30 Nov still lists only `FRIDAYFRENZY` and `FOOTBALLFEAST`, so its snapshot appears behind. The code was reported as posted by EA's official account, but redemption was not tested. Sources: [RenderZ codes](https://renderz.app/redeem-codes), [FCMHub](https://fcmhub.com/codes), [FC TACTIC article](https://www.fctactic.com/en/news/redeem-code-pentacampeao/).
 - A title-only format like `FC Mobile code: PENTACAMPEAO` does not match the English phrase filter on `main` unless its RSS snippet also contains a recognized phrase such as `redeem code`. PR #3's broader detector accepts this format. Added an exact-title regression fixture; CI verification pending.
 - No provider or integration was added; public code pages are used only for manual monitoring, not scheduled ingestion.
+
+
+### 2026-12-01 — CYBERSHARDS remains unverified
+- RenderZ's live redeem-code page also lists `CYBERSHARDS` as created 1 Dec, but the reward is generic and FCMHub's 1 Dec active list does not include it. Reddit search snippets mention the code and speculate about 300 Star Shards; those comments are not EA confirmation. Treat as a candidate, not an active verified code. Sources: [RenderZ](https://renderz.app/redeem-codes), [FCMHub](https://fcmhub.com/codes), [Reddit discussion](https://www.reddit.com/r/FUTMobile/comments/1y9y18r/new_redeem_code/).
+- The bot cannot validate code redemption. No source was added or automated; EA's official redeem portal remains the only user-facing redemption check.
