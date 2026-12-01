@@ -1,4 +1,6 @@
 import unittest
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 
 from app.renderz import (
     _detail_fields,
@@ -154,7 +156,8 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import AsyncMock
 
         response = AsyncMock()
-        response.text = """<rss><channel><item><title>FC Mobile player card update</title><link>https://example.com/card-news</link><description>Discussion of cards</description><pubDate>Tue, 24 Nov 2026 10:00:00 GMT</pubDate></item></channel></rss>"""
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(hours=2))
+        response.text = f"""<rss><channel><item><title>FC Mobile player card update</title><link>https://example.com/card-news</link><description>Discussion of cards</description><pubDate>{recent}</pubDate></item></channel></rss>"""
         response.raise_for_status = lambda: None
         client = AsyncMock()
         client.get = AsyncMock(return_value=response)
