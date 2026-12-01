@@ -125,6 +125,17 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
             ["PENTACAMPEAO"],
         )
 
+    def test_promo_article_extracts_cybershards_from_actual_ea_social_format(self):
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(minutes=5))
+        self.assertEqual(
+            _codes_from_recent_article({
+                "title": "Something extra to power up your squad",
+                "summary": 'Redeem code "CYBERSHARDS" to claim your reward in FC Mobile',
+                "published": recent,
+            }),
+            ["CYBERSHARDS"],
+        )
+
     async def test_promo_scan_finds_code_from_bing_when_google_feed_is_empty(self):
         from unittest.mock import AsyncMock, patch
 
