@@ -578,3 +578,9 @@ Sources: [EA Forums — FOOTBALLFEAST](https://forums.ea.com/discussions/fc-mobi
 - The current `main` detector accepts only English promo-code phrases, so Russian posts like “новый промокод” are source-level false negatives. PR #3 branch now recognizes common Russian “новый код/промокод”, “код FC Mobile”, and release/availability phrasing.
 - Added stopwords `FOOTBALL`, `LITTLE`, `SOMETHING` to avoid treating ordinary words from EA's “A little football feast”/“A little something” headlines as code candidates when the real code is in the snippet.
 - Added two deterministic mocked tests: Russian code wording and ordinary headline-token false positives. CI [#286](https://github.com/nikolenic66-hub/news/actions/runs/46417640528) passed compileall and all 52 tests. Changes remain in PR #3, not main or deployed.
+
+
+### 2026-12-01 — New PENTACAMPEAO headline regression
+- Current public trackers report the new `PENTACAMPEAO` code (119–120 OVR Brazil Player Pack) as active on 1 Dec; RenderZ and FCMHub list it. FCMobileTools' last update shown as 30 Nov still lists only `FRIDAYFRENZY` and `FOOTBALLFEAST`, so its snapshot appears behind. The code was reported as posted by EA's official account, but redemption was not tested. Sources: [RenderZ codes](https://renderz.app/redeem-codes), [FCMHub](https://fcmhub.com/codes), [FC TACTIC article](https://www.fctactic.com/en/news/redeem-code-pentacampeao/).
+- A title-only format like `FC Mobile code: PENTACAMPEAO` does not match the English phrase filter on `main` unless its RSS snippet also contains a recognized phrase such as `redeem code`. PR #3's broader detector accepts this format. Added an exact-title regression fixture; CI verification pending.
+- No provider or integration was added; public code pages are used only for manual monitoring, not scheduled ingestion.
