@@ -109,7 +109,13 @@ def _parse_date(value):
     if not value:
         return None
     try:
-        parsed = email.utils.parsedate_to_datetime(value)
+        try:
+            parsed = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError, OverflowError):
+            parsed = None
+        if parsed is None:
+            # Some RSS publishers emit ISO-8601 timestamps instead of RFC 2822.
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
