@@ -45,6 +45,23 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
             [],
         )
 
+    def test_promo_article_accepts_iso8601_publication_dates(self):
+        recent = datetime.now(timezone.utc) - timedelta(minutes=5)
+        iso_dates = (
+            recent.isoformat().replace("+00:00", "Z"),
+            recent.replace(tzinfo=None).isoformat(),
+        )
+        for published in iso_dates:
+            with self.subTest(published=published):
+                self.assertEqual(
+                    _codes_from_recent_article({
+                        "title": "FC Mobile redeem code: ISO2026",
+                        "summary": "Redeem code ISO2026 for rewards",
+                        "published": published,
+                    }),
+                    ["ISO2026"],
+                )
+
     def test_promo_code_requires_explicit_new_code_language(self):
         recent = format_datetime(datetime.now(timezone.utc) - timedelta(hours=1))
         self.assertEqual(
