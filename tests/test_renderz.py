@@ -1,4 +1,6 @@
 import unittest
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 
 from app.renderz import (
     _detail_fields,
@@ -123,11 +125,39 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("PAC", result)
         self.assertNotIn("цена", result.casefold())
 
+    async def test_secondary_search_excludes_stale_undated_and_future_publications(self):
+        from datetime import datetime, timedelta, timezone
+        from email.utils import format_datetime
+        from unittest.mock import AsyncMock
+
+        now = datetime.now(timezone.utc)
+        recent = format_datetime(now - timedelta(hours=2))
+        stale = format_datetime(now - timedelta(days=10))
+        future = format_datetime(now + timedelta(hours=3))
+        response = AsyncMock()
+        response.text = f"""<rss><channel>
+        <item><title>Fresh card news</title><link>https://example.com/fresh</link><description>Fresh</description><pubDate>{recent}</pubDate></item>
+        <item><title>Old card news</title><link>https://example.com/stale</link><description>Old</description><pubDate>{stale}</pubDate></item>
+        <item><title>Undated card news</title><link>https://example.com/undated</link><description>Unknown date</description></item>
+        <item><title>Future card news</title><link>https://example.com/future</link><description>Future</description><pubDate>{future}</pubDate></item>
+        </channel></rss>"""
+        response.raise_for_status = lambda: None
+        client = AsyncMock()
+        client.get = AsyncMock(return_value=response)
+
+        result = await secondary_player_search("OVR Messi card", client)
+        self.assertIn("https://example.com/fresh", result)
+        self.assertNotIn("https://example.com/stale", result)
+        self.assertNotIn("https://example.com/undated", result)
+        self.assertNotIn("https://example.com/future", result)
+        self.assertFalse(is_verified_player_context(result))
+
     async def test_secondary_search_returns_publication_links_without_verified_stats(self):
         from unittest.mock import AsyncMock
 
         response = AsyncMock()
-        response.text = """<rss><channel><item><title>FC Mobile player card update</title><link>https://example.com/card-news</link><description>Discussion of cards</description><pubDate>Tue, 24 Nov 2026 10:00:00 GMT</pubDate></item></channel></rss>"""
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(hours=2))
+        response.text = f"""<rss><channel><item><title>FC Mobile player card update</title><link>https://example.com/card-news</link><description>Discussion of cards</description><pubDate>{recent}</pubDate></item></channel></rss>"""
         response.raise_for_status = lambda: None
         client = AsyncMock()
         client.get = AsyncMock(return_value=response)

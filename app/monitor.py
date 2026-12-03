@@ -20,7 +20,7 @@ from .storage import (
 
 log = logging.getLogger("vasek.monitor")
 
-PROMO_CHECK_SECONDS = 8640  # 10 checks per day
+PROMO_CHECK_SECONDS = 600  # check promo codes every 10 minutes
 NEWS_CHECK_SECONDS = 900  # refresh recent game news every 15 minutes
 QUESTION_REFRESH_SECONDS = 90  # question-specific Google News lookup
 _last_question_refresh = 0.0
@@ -28,6 +28,8 @@ REQUEST_HEADERS = {
     "User-Agent": "Vasek/1.0 (+FC Mobile community news monitor)",
     "Accept": "text/html,application/rss+xml,application/xml;q=0.9,*/*;q=0.8",
 }
+
+PROMO_BING_URL = "https://www.bing.com/news/search?q=FC+Mobile+%28redeem+code+OR+promo+code+OR+gift+code%29&format=rss"
 
 NEWS_FEEDS = (
     (
@@ -47,7 +49,7 @@ NEWS_FEEDS = (
     ),
     (
         "FC Mobile promo-code news",
-        "https://news.google.com/rss/search?q=FC+Mobile+redeem+code+when%3A2d&hl=en-US&gl=US&ceid=US:en",
+        "https://news.google.com/rss/search?q=FC+Mobile+%28redeem+code+OR+promo+code+OR+gift+code%29+when%3A2d&hl=en-US&gl=US&ceid=US:en",
         "promo_news",
     ),
 )
@@ -58,7 +60,7 @@ STOP_WORDS = {
     "SEPTEMBER", "AUGUST", "JULY", "JUNE", "MAY", "APRIL", "MARCH",
     "FEBRUARY", "JANUARY", "STATUS", "PLAYER", "PLAYERS", "PACK",
     "PACKS", "ENGLAND", "SPAIN", "BRAZIL", "ARGENTINA", "GERMANY", "FRANCE", "ITALY", "PORTUGAL", "NETHERLANDS", "TURKEY", "MEXICO", "USA", "SHARDS", "POINTS", "HANDBOOK", "DRAFT", "VOUCHER", "VOUCHERS", "GEMS", "COINS",
-    "UPDATED", "TODAY", "FREE", "OFFICIAL", "CLAIM", "CHECK",
+    "UPDATED", "TODAY", "FREE", "OFFICIAL", "CLAIM", "CHECK", "RIVALS", "SPORTS", "GIVEAWAY", "FRIDAY", "FOOTBALL", "LITTLE", "SOMETHING",
     "AVAILABLE", "NEW", "ALL", "HOW", "WHERE", "THE", "AND",
 }
 
@@ -107,7 +109,13 @@ def _parse_date(value):
     if not value:
         return None
     try:
-        parsed = email.utils.parsedate_to_datetime(value)
+        try:
+            parsed = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError, OverflowError):
+            parsed = None
+        if parsed is None:
+            # Some RSS publishers emit ISO-8601 timestamps instead of RFC 2822.
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
@@ -162,7 +170,7 @@ def _codes_from_recent_article(entry):
         return []
     title = entry.get("title", "")
     text = title + " " + entry.get("summary", "")
-    if not re.search(r"\b(redeem\s+code|promo\s+code|new\s+code|code\s+released|code\s+available)\b", text, re.IGNORECASE):
+    if not re.search(r"\b(?:fc\s+mobile\s+codes?|new\s+(?:redeem|promo|gift)\s+codes?|new\s+codes?|(?:redeem|promo|gift)\s+codes?|codes?\s+(?:released|available)|(?:released|available)\s+codes?|нов(?:ый|ые|ых)\s+(?:fc\s+mobile\s+)?(?:промо)?код(?:ы|ов)?|(?:промо)?код(?:ы|ов)?\s+(?:fc\s+mobile|fcmobile)|(?:вышел|вышли|добавлен|добавлены)\s+(?:нов(?:ый|ые)\s+)?(?:промо)?код(?:ы|ов)?|(?:промо)?код(?:ы|ов)?\s+(?:вышел|вышли|добавлен|добавлены|активен|активны))\b", text, re.IGNORECASE):
         return []
     candidates = re.findall(r"(?<![A-Z0-9])([A-Z][A-Z0-9]{5,23})(?![A-Z0-9])", text.upper())
     return [c for c in dict.fromkeys(candidates) if c not in STOP_WORDS]
@@ -213,19 +221,33 @@ async def _get_text(client, url):
 
 
 async def check_promo_codes_once(client, send_alert):
-    """Alert only on codes mentioned in dated, recent promo-code articles.
+    """Scan independent Google and Bing RSS searches for recent promo-code posts.
 
-    Static code-list pages are deliberately not used for alerts: they often retain
-    old codes and provide no trustworthy publication/creation timestamp.
+    Only dated article titles/snippets are used; static code-list pages are not
+    scraped or trusted for alerting. Candidate codes still require EA redemption.
     """
     new_codes = 0
-    for source_name, url, kind in NEWS_FEEDS:
-        if kind != "promo_news":
-            continue
+    promo_sources = [
+        (source_name, url)
+        for source_name, url, kind in NEWS_FEEDS
+        if kind == "promo_news"
+    ]
+    promo_sources.append(("Bing News promo-code search", PROMO_BING_URL))
+    seen_this_cycle = set()
+    for source_name, url in promo_sources:
         try:
             feed = await _get_text(client, url)
             for entry in parse_rss(feed):
+                if _is_disallowed_source(entry):
+                    log.info(
+                        "Promo item skipped from restricted source: %s",
+                        entry.get("source") or source_name,
+                    )
+                    continue
                 for code in _codes_from_recent_article(entry):
+                    if code in seen_this_cycle:
+                        continue
+                    seen_this_cycle.add(code)
                     inserted = await save_promo_code(code, source_name, entry["url"])
                     if inserted:
                         new_codes += 1
@@ -233,7 +255,8 @@ async def check_promo_codes_once(client, send_alert):
                             "🚨 Возможный новый промокод FC Mobile: " + code + "\n"
                             "Дата публикации: " + (entry.get("published") or "не указана") + "\n"
                             "Публикация: " + entry["title"][:250] + "\n"
-                            "Источник: " + entry["url"] + "\n"
+                            "Источник поиска: " + source_name + "\n"
+                            "Ссылка: " + entry["url"] + "\n"
                             "Активировать: https://redeem.fcm.ea.com/\n"
                             "Код найден в свежей публикации за последние 48 часов; действительность проверь на странице EA."
                         )
@@ -273,7 +296,7 @@ async def check_news_once(client):
 
 async def monitor_loop(client, send_alert):
     log.info(
-        "FC Mobile monitor started; promo codes every %s seconds (10/day), news every %s seconds",
+        "FC Mobile monitor started; promo codes every %s seconds, news every %s seconds",
         PROMO_CHECK_SECONDS,
         NEWS_CHECK_SECONDS,
     )

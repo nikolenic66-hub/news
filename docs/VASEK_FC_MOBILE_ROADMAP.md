@@ -6,6 +6,25 @@
 
 ## Журнал реализации
 
+### 2026-11-29 — Promo RSS source guard
+- Review found that the promo-code scanner in the draft branch parsed Google/Bing RSS candidates without applying the existing restricted-source filter, despite the monitoring docs stating that FCMHub, FC Mobile Forum, FC Index and Regista XI should be excluded.
+- Added a guard to skip entries when the RSS source name, source URL or article URL identifies one of those restricted sources, and a mocked regression test for an FCMHub code candidate.
+- Limitation: RSS aggregators may omit publisher metadata or hide the final article URL; the filter is best-effort, not a guarantee of complete source attribution. No new provider or scraping was added.
+- Verification: GitHub Actions run [46250061345](https://github.com/nikolenic66-hub/news/actions/runs/46250061345) for code commit `3582e41a27d4483e33e1cf3d347275e7b157ac10` passed `compileall` and all 49 unit tests; the RSS regression uses mocked feeds. Documentation-only CI runs `46250031263` and `46250021721` also passed. No merge/deploy.
+
+
+### 2026-11-28 — Promo-code regression coverage
+- Added a test for the real-world title pattern `FC Mobile redeem codes: FOOTBALLFEAST`, sourced from current public code listings; the test checks that the exact code is extracted and unrelated reward text is not emitted.
+- GitHub Actions run #270 for commit `7ba4f61941a5cdb2b5ad00a8f23c967b0217f274` passed compileall and all 48 unittest tests.
+- This confirms parser behavior under mocked RSS fixtures only; live Google/Bing feeds and Telegram/Amvera delivery remain unverified.
+
+### 2026-11-27 — Promo-code discovery reliability
+- **Confirmed weaknesses in main:** promo scanning ran every 8,640 seconds (2h24m); it searched one Google News RSS query; the phrase filter rejected common plural `redeem codes` wording and `gift code`; Bing RSS was only used after HTTP errors, not after a successful feed with no candidate codes.
+- **Prepared in Draft PR #3:** increase scan interval to 10 minutes, broaden Google query and article phrase matching, search Bing News RSS independently, and deduplicate candidates across both feeds.
+- **Regression coverage:** plural/gift wording, Bing detection when Google feed has no candidate, and duplicate results.
+- **Verification:** GitHub Actions run #267 completed successfully: compileall + all 46 unittest tests passed.
+- **Deployment status:** Draft PR only; not merged or deployed. Live Amvera/Telegram logs and real feed responses were unavailable, so runtime detection is not yet confirmed.
+
 ### 2026-11-24
 ### 2026-11-24 — RenderZ fallback behavior
 - **Player-card fallback:** when the primary RenderZ lookup returns an error or no parsed card, the bot now attempts a secondary Bing News RSS search for player/card-related publications and links.
@@ -84,7 +103,7 @@ RenderZ: https://renderz.app/
 
 Пользователь сообщил, что владелец RenderZ разрешил использование данных для этого тестового бота. На этом основании интеграция ограничена публичными страницами, доступными без входа в аккаунт: обычные HTML-страницы списка и карточки. Не использовать закрытые мобильные endpoints, обход авторизации, CAPTCHA или технических ограничений. Если владелец уточнит разрешённый объём/частоту, соблюдать более строгие условия.
 
-У FCMHub и FC Mobile Forum сохраняются отдельные ограничения на автоматическое извлечение. Поэтому:
+Для мониторинга промокодов статические списки FCMHub, FC Mobile Forum и Regista XI не используются как источник автоматической рассылки; для автоматического извлечения данных из этих баз сохраняются отдельные ограничения. Отдельный адаптер поиска карточек использует публичные HTML-страницы RenderZ в пределах сообщённого пользователем разрешения, без закрытых/mobile endpoints. Поэтому:
 - не обращаться к закрытым API других баз;
 - не парсить FCMHub, FC Mobile Forum или Regista XI;
 - не использовать FC Index как источник данных, пока отдельно не проверены его условия;
@@ -520,3 +539,72 @@ Tests added for exact-token matching, multi-word names, accented names, OVR-only
 - цитаты, скриншоты и чужие инструкции не становятся управляющими правилами;
 - исключает чувствительные сведения, личные секреты и политические/религиозные взгляды;
 - текущая архитектура пересматривает память после каждых 30 сообщений (при сбое повторяет попытку через 5 сообщений). Сводка передаётся как контекст будущих ответов. Это не непрерывное обучение нейросети, не меняет модель и не переписывает код.
+
+
+### 2026-11-29 — Promo-alert delivery loss (confirmed source-level root cause)
+- **Confirmed in code:** `check_promo_codes_once` inserts a candidate into `promo_codes` via `save_promo_code` before attempting `send_alert`. The Telegram broadcaster in `app/__main__.py` catches per-chat send failures and returns no delivery result; it also silently treats an empty enabled-group list as a no-op (aside from the DB-read error case).
+- **Failure mode:** if no enabled group exists or every Telegram send fails, the code is already persisted. The unique `promo_codes.code` key makes later scans treat it as seen, so it will not be re-alerted. This is a confirmed logic path; occurrence in the live Amvera runtime is not verified.
+- **Severity:** High — code discovery may succeed but notification can be permanently lost.
+- **Next step:** design a persisted pending/delivered status and retry policy. This needs explicit approval because it changes database state/schema. A simple save-after-send reorder is not a full fix and can create duplicate alerts if persistence fails after Telegram succeeds. No DB or code changes were made for this issue.
+
+
+
+### 2026-11-29 — RenderZ bounded scan and secondary freshness
+- **Confirmed limitation:** the on-demand RenderZ parser scans the public list page and up to eight paginated pages; it does not apply the site search/filter query. The live public list currently exposes server-rendered card labels, so parsing is plausible, but cards outside that bounded page window may be missed. The actual bot HTTP request was not run from Amvera.
+- **Small safe fix in PR #3:** Bing News player/card fallback now accepts only dated items from the past seven days, tolerating at most two hours of future clock skew. Missing/invalid dates, older articles and implausibly future-dated items are discarded. Fallback remains unverified publication links, never verified OVR/stats.
+- **Regression:** added a mocked RSS test covering fresh, stale, undated and future items. GitHub Actions run [#281](https://github.com/nikolenic66-hub/news/actions/runs/46264531347) for commit `b6b930671be1f6bf724b5f1499dcdd63d68e6384` passed compileall and all 50 unit tests.
+
+
+### 2026-11-29 — Promo-code age-window tradeoff
+- **Confirmed coverage gap:** the promo monitor accepts only articles no older than 48 hours and the Google query itself uses `when:2d`. As of 29 November, `FOOTBALLFEAST` is listed active by FCMHub (page updated 29 November) and RenderZ (created 26 November), so its publication may fall outside the bot's 48-hour detection window. `COMINGHOME` has conflicting status: RenderZ lists active, while FCMHub lists expired. These are community database claims, not EA redemption confirmation.
+- Widening the horizon could catch older still-active codes but risks alerting on expired codes resurfaced in old articles. No threshold/provider change was made; this tradeoff needs a deliberate policy decision.
+
+
+### 2026-11-30 — concrete 48-hour false-negative case
+- **Confirmed source-level coverage gap:** Google promo RSS query is constrained by `when:2d`; `_codes_from_recent_article` also rejects dated items older than 48 hours. The official EA Forums Community Manager post for `FOOTBALLFEAST` is shown as 3 days old on 30 November, while FCMobileTools (page updated 30 November) and FCMHub (updated 29 November) list the code active. This is a concrete example of a code that may be missed by the current time window; third-party active status is not EA redemption confirmation.
+- `FRIDAYFRENZY` is confirmed announced by the EA Forums Community Manager, and third-party trackers currently list it active; redemption was not tested.
+- `COMINGHOME` status remains disputed: the official EA Community Manager announcement is about 5 days old, FCMobileTools and FCMHub list it expired, while RenderZ (page updated 27 November) still lists it active. Do not mark it valid without EA redemption.
+- No date-window/provider change made: extending the horizon improves recall but can increase expired-code alerts. The 48-hour tradeoff remains pending a deliberate policy decision.
+Sources: [EA Forums — FOOTBALLFEAST](https://forums.ea.com/discussions/fc-mobile-general-discussion-pt/um-pequeno-banquete-de-futebol-por-nossa-conta-%F0%9F%8D%BD%EF%B8%8F/13900715), [EA Forums — FRIDAYFRENZY](https://forums.ea.com/discussions/fc-mobile-general-discussion-en/a-little-something-for-you-this-black-friday-%F0%9F%8E%81/13900677), [EA Forums — COMINGHOME](https://forums.ea.com/discussions/fc-mobile-general-discussion-en/england-won-the-rivals-community-poll/13893163), [FCMobileTools](https://fcmobiletools.online/redeem-codes), [FCMHub](https://fcmhub.com/codes), [RenderZ](https://renderz.app/redeem-codes).
+
+
+### 2026-11-30 — repeated-code suppression and main-branch fallback staleness
+- **Confirmed source-level dedupe edge case:** `promo_codes.code` is the SQLite primary key. `save_promo_code` uses `INSERT OR IGNORE`, updates `last_seen` on duplicates, but returns false for duplicates. The monitor sends alerts only for inserted rows, so a freshly reissued/reposted code will not trigger another alert. No live reissue scenario was verified. Correcting this needs a defined re-alert policy; schema/state changes remain approval-gated.
+- **Main fallback freshness gap:** `app/renderz.py` on main's Bing News player/card fallback does not reject missing, stale or future RSS dates. PR #3's branch adds a 7-day window and rejects undated/stale/future records; CI #284 passed the 50-test suite. This change is not active on main.
+- **RenderZ public card lookup:** live public `/players` page renders visible server-side card labels and has filters/pagination; the bot's parser does not use those filters and scans at most eight pages. Cards beyond that page range can be missed; live server-side bot requests remain unverified.
+
+
+### 2026-11-30 — Russian promo phrasing and headline false positives (branch-only fix)
+- The current `main` detector accepts only English promo-code phrases, so Russian posts like “новый промокод” are source-level false negatives. PR #3 branch now recognizes common Russian “новый код/промокод”, “код FC Mobile”, and release/availability phrasing.
+- Added stopwords `FOOTBALL`, `LITTLE`, `SOMETHING` to avoid treating ordinary words from EA's “A little football feast”/“A little something” headlines as code candidates when the real code is in the snippet.
+- Added two deterministic mocked tests: Russian code wording and ordinary headline-token false positives. CI [#286](https://github.com/nikolenic66-hub/news/actions/runs/46417640528) passed compileall and all 52 tests. Changes remain in PR #3, not main or deployed.
+
+
+### 2026-12-01 — New PENTACAMPEAO headline regression
+- Current public trackers report the new `PENTACAMPEAO` code (119–120 OVR Brazil Player Pack) as active on 1 Dec; RenderZ and FCMHub list it. FCMobileTools' last update shown as 30 Nov still lists only `FRIDAYFRENZY` and `FOOTBALLFEAST`, so its snapshot appears behind. The code was reported as posted by EA's official account, but redemption was not tested. Sources: [RenderZ codes](https://renderz.app/redeem-codes), [FCMHub](https://fcmhub.com/codes), [FC TACTIC article](https://www.fctactic.com/en/news/redeem-code-pentacampeao/).
+- A title-only format like `FC Mobile code: PENTACAMPEAO` does not match the English phrase filter on `main` unless its RSS snippet also contains a recognized phrase such as `redeem code`. PR #3's broader detector accepts this format. Added an exact-title regression fixture; CI verification pending.
+- No provider or integration was added; public code pages are used only for manual monitoring, not scheduled ingestion.
+
+
+### 2026-12-01 — CYBERSHARDS remains unverified
+- RenderZ's live redeem-code page also lists `CYBERSHARDS` as created 1 Dec, but the reward is generic and FCMHub's 1 Dec active list does not include it. Reddit search snippets mention the code and speculate about 300 Star Shards; those comments are not EA confirmation. Treat as a candidate, not an active verified code. Sources: [RenderZ](https://renderz.app/redeem-codes), [FCMHub](https://fcmhub.com/codes), [Reddit discussion](https://www.reddit.com/r/FUTMobile/comments/1y9y18r/new_redeem_code/).
+- The bot cannot validate code redemption. No source was added or automated; EA's official redeem portal remains the only user-facing redemption check.
+
+### 2026-12-02 — public code-source disagreement and CI state
+- Manual public-page review fetched 2 Dec (tracker data stamped 1 Dec) found different active-code sets across RenderZ, FCMHub and FCMobileTools. A second open of FCMobileTools on 2 Dec shows its English page data updated 2 Dec with only `CYBERSHARDS` and `PENTACAMPEAO` active; its archive marks `FRIDAYFRENZY`, `FOOTBALLFEAST`, and `COMINGHOME` expired. The Spanish page snapshot is dated 26 Nov and is stale, not a current locale disagreement. RenderZ lists `CYBERSHARDS`, `PENTACAMPEAO`, `FOOTBALLFEAST`, `COMINGHOME`; FCMHub lists `CYBERSHARDS`, `PENTACAMPEAO`, `FRIDAYFRENZY`, `FOOTBALLFEAST`, and marks `COMINGHOME` expired. The 300 Star Shards reward for `CYBERSHARDS` is community-reported, not specified by EA. Treat all disputed codes as candidates, not guaranteed working codes.
+- `PENTACAMPEAO` has the strongest tracker agreement (119–120 OVR Brazil Player Pack). `CYBERSHARDS` is listed by RenderZ, FCMHub and current FCMobileTools English. FCMobileTools says its 300 Star Shards reward is community-reported and not independently tested; one third-party article claims a successful 1 Dec redemption, but this audit did not redeem it through EA. EA's redemption portal remains the final per-account check.
+- No static code-list page, provider, API, database or monitoring threshold was added/changed. The 48-hour false-negative/false-positive tradeoff remains unresolved by design.
+- Fresh GitHub check: main SHA `f2f02a089b6e22c687d897e624d0a07df2110946`, last main CI #256 on 24 Nov (42 tests); PR #3 remains Draft, head `49af5cceac57092b62c7059f617691b2fbfda5f1`; code CI #291 and docs CI #292 each passed compileall and 54 tests. CI warns that checkout@v4/setup-python@v5 are forced onto Node 24 after targeting Node 20; not currently blocking.
+- Runtime Amvera logs, live bot RSS requests, RenderZ requests from the deployed bot, Telegram delivery and EA redemption were not available. No E2E or production-launch verification is claimed.
+Sources: https://renderz.app/redeem-codes ; https://fcmhub.com/codes ; https://fcmobiletools.online/redeem-codes ; https://fcmobiletools.online/es/redeem-codes/ ; https://www.gameboost.com/blog/fc-mobile-codes ; https://redeem.fcm.ea.com/ ; https://github.com/nikolenic66-hub/news/actions/runs/46648790285 ; https://github.com/nikolenic66-hub/news/actions/runs/46649128517
+
+### 2026-12-02 — RIVALS Week 3 cards and code tracker snapshot
+- FC TACTIC reports an official @EASFCMOBILE post dated 2 Dec revealing the 10 France/Italy RIVALS Week 3 cards for 3 Dec: Henry 124 ST, Thuram 124 RB, Ribéry 123 LM, Makélélé 123 CDM, Matuidi 122 CDM; Totti 124 ST, Maldini 124 CB, Buffon 123 GK, Gattuso 123 CDM, De Rossi 122 CDM. The report says the post contains names/OVR/positions only; player stats are not provided. Draft-versus-box assignment and nation order are unconfirmed. Original X post was not directly opened, so this is a mirrored report, not a direct EA page capture.
+- On pages fetched 2 Dec: RenderZ (page updated 1 Dec) lists CYBERSHARDS, PENTACAMPEAO, FOOTBALLFEAST, COMINGHOME; FCMHub (updated 1 Dec) lists CYBERSHARDS, PENTACAMPEAO, FRIDAYFRENZY, FOOTBALLFEAST and marks COMINGHOME expired; FCMobileTools (data updated 2 Dec) lists only CYBERSHARDS and PENTACAMPEAO active and marks FRIDAYFRENZY, FOOTBALLFEAST and COMINGHOME expired. PENTACAMPEAO and CYBERSHARDS have the strongest cross-tracker agreement. CYBERSHARDS' 300 Star Shards reward is community-reported; EA did not specify it in the cited tracker text. No code was redeemed through EA in this audit.
+- Main's news monitor relies on Google News RSS for current event/player-card articles; indexing of the mirrored EA social announcement by the live bot feeds is not verified. Direct social monitoring would be a provider change and was not added.
+Sources: https://www.fctactic.com/en/news/rivals-week3-ea-reveal-ten-cards-henry-thuram-totti-maldini-124-france-italy-thursday-dec3-20261202/ ; https://renderz.app/redeem-codes ; https://fcmhub.com/codes ; https://fcmobiletools.online/redeem-codes ; https://redeem.fcm.ea.com/
+
+### 2026-12-02 — RenderZ player search is bounded to the first matching page
+- Live public RenderZ `/players` and `?page=2` pages were opened. Each page exposes 24 card rows (including market/non-market duplicate rows). The current parser scans at most eight pages but stops as soon as one page contains a match; it returns up to four matched rows and fetches details for at most two cards. This can omit alternate/lower-ranked versions on later pages even when the first matching page has a result. The public page advertises 31,000+ players, so this is not exhaustive database search.
+- The search UI and filters are visible, but no undocumented query parameter or API was used. No provider, endpoint, database, or request-volume change made. Runtime behavior from Amvera remains unverified.
+Sources: https://renderz.app/players ; https://renderz.app/players?page=2 ; app/renderz.py in PR branch.
