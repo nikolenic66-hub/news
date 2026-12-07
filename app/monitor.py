@@ -93,7 +93,7 @@ def extract_active_codes(page_html):
         return []
     end = re.search(r"\bexpired\b", normalized[active.end():], re.IGNORECASE)
     section = normalized[active.end():active.end() + end.start()] if end else normalized[active.end():]
-    candidates = re.findall(r"(?<![A-Z0-9])([A-Z][A-Z0-9]{5,23})(?![A-Z0-9])", section.upper())
+    candidates = re.findall(r"(?<![A-Z0-9])([A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}|[A-Z][A-Z0-9]{5,23})(?![A-Z0-9])", section.upper())
     result = []
     for candidate in candidates:
         if candidate in STOP_WORDS or candidate.isdigit():
@@ -164,7 +164,7 @@ def _codes_from_recent_article(entry):
     text = title + " " + entry.get("summary", "")
     if not re.search(r"\b(redeem\s+code|promo\s+code|new\s+code|code\s+released|code\s+available)\b", text, re.IGNORECASE):
         return []
-    candidates = re.findall(r"(?<![A-Z0-9])([A-Z][A-Z0-9]{5,23})(?![A-Z0-9])", text.upper())
+    candidates = re.findall(r"(?<![A-Z0-9])([A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}|[A-Z][A-Z0-9]{5,23})(?![A-Z0-9])", text.upper())
     return [c for c in dict.fromkeys(candidates) if c not in STOP_WORDS]
 
 
