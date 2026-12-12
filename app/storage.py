@@ -77,7 +77,7 @@ async def user_count(chat_id):
   cur=await db.execute("SELECT COUNT(*) FROM users WHERE chat_id=?",(chat_id,));return (await cur.fetchone())[0]
 async def clear_chat(chat_id):
  async with aiosqlite.connect(DB_PATH, timeout=30) as db:
-  for table in ("messages","users","group_memory","user_activity"):
+  for table in ("messages","users","group_memory","user_activity","user_memory"):
    await db.execute(f"DELETE FROM {table} WHERE chat_id=?",(chat_id,))
   await db.commit()
 async def save_intel_item(kind,item_key,title,summary,url,source,published_at=''):
