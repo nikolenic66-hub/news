@@ -25,9 +25,7 @@ class BoundedAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("secondary lead", result["context"])
 
     async def test_non_game_chat_does_not_call_retrieval_tools(self):
-        with patch.object(agent, "is_player_data_question", return_value=False), \
-             patch.object(agent, "_GAME_QUERY") as game_query:
-            game_query.search.return_value = False
+        with patch.object(agent, "is_player_data_question", return_value=False):
             result = await agent.gather_context("Привет, как дела?", object())
         self.assertEqual(result["tools_used"], [])
         self.assertEqual(result["context"], "")
