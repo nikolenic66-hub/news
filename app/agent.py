@@ -60,6 +60,9 @@ async def gather_context(query: str, client):
         if intel:
             blocks.append(intel)
 
+    if not tools_used:
+        return {"context": "", "tools_used": [], "verified_player_data": False}
+
     trace = (
         "ПЛАН ПОИСКА ВАСЬКА: выполнено инструментов "
         + str(len(tools_used)) + "/" + str(MAX_TOOL_CALLS)
