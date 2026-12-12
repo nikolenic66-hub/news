@@ -409,6 +409,58 @@ async def secondary_player_search(message: str, client) -> str:
         log.warning("Secondary player/card search failed: %s", type(exc).__name__)
         return "Вторичный поиск публикаций тоже сейчас недоступен."
 
+
+async def compare_player_context(message: str, client) -> str:
+    """Compare two exact player cards using only fields parsed from RenderZ."""
+    query = _extract_search_query(message)
+    names = [
+        part.strip() for part in re.split(
+            r"(?i)\\b(?:и|или|vs|versus|против|and|or)\\b", query
+        ) if _search_tokens(part)
+    ]
+    if len(names) != 2:
+        return "Для сравнения назови ровно двух игроков: /compare Месси vs Роналду."
+    selected = []
+    for name in names:
+        await player_context(name + " player card", client)
+        cards = await _load_cached_cards(name)
+        if not cards:
+            return (
+                "Не удалось подтвердить обе карточки в RenderZ. "
+                "Сравнение не буду придумывать. Не найдено: " + name
+            )
+        selected.append(cards[0])
+
+    left, right = selected
+    a, b = left["card"], right["card"]
+    da, db = left["detail"], right["detail"]
+    def player_name(card, detail):
+        return detail.get("name") or card.get("label") or "Игрок"
+    def fields(card):
+        return {key: card[key] for key in ("PAC", "SHO", "PAS", "DRI", "DEF", "PHY") if isinstance(card.get(key), int)}
+    fa, fb = fields(a), fields(b)
+    common = [key for key in ("PAC", "SHO", "PAS", "DRI", "DEF", "PHY") if key in fa and key in fb]
+    lines = [
+        "СРАВНЕНИЕ КАРТОЧЕК RENDERZ — значения из публичных страниц, получены "
+        + time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()) + ".",
+        f"1) {player_name(a, da)} — {a.get('ovr')} OVR, {a.get('position')}; {a['url']}",
+        f"2) {player_name(b, db)} — {b.get('ovr')} OVR, {b.get('position')}; {b['url']}",
+    ]
+    if common:
+        lines.append("Общие характеристики (разница указана как первый игрок минус второй):")
+        for key in common:
+            delta = fa[key] - fb[key]
+            lines.append(f"- {key}: {fa[key]} против {fb[key]} (разница {delta:+d})")
+    else:
+        lines.append("У карточек нет общих числовых характеристик в списке RenderZ; числовое сравнение ограничено OVR и позицией.")
+    for label, key in (("Программа", "program"), ("Финты", "skill_moves"), ("Сильная/слабая нога", "strong_foot"), ("Work rate", "work_rate")):
+        va, vb = da.get(key), db.get(key)
+        if va or vb:
+            lines.append(f"{label}: {va or 'не указано'} / {vb or 'не указано'}")
+    lines.append("Числа не определяют автоматически, кто лучше: для рекомендации нужны режим, позиция в схеме и стиль игры.")
+    return "\\n".join(lines)
+
+
 def is_verified_player_context(context: str) -> bool:
     """True only when RenderZ returned at least one parsed player card."""
     return bool((context or "").startswith("ПРОВЕРЕННЫЕ ДАННЫЕ КАРТОЧЕК RENDERZ"))
@@ -520,8 +572,7 @@ async def player_context(message: str, client) -> str:
                 page = await _get_page(client, url)
                 successful_fetch = True
                 matched = _player_links(page, player_query)
-                if matched:
-                    break
+                # Continue through the bounded public pagination so alternate card versions are not missed.
             except Exception as exc:
                 errors.append(type(exc).__name__)
                 # A page failure should not trigger a burst of requests.
