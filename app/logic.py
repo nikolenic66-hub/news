@@ -13,7 +13,7 @@ def is_conversation_candidate(text: str) -> bool:
     if len(value) < 14 or value.startswith("/"):
         return False
     # Links, bare forwards and one/two-word reactions rarely need an unsolicited reply.
-    without_links = re.sub(r"https?://\\S+|t\\.me/\\S+", "", value, flags=re.IGNORECASE).strip()
+    without_links = re.sub(r"https?://\S+|t\.me/\S+", "", value, flags=re.IGNORECASE).strip()
     if not without_links:
         return False
     words = re.findall(r"[A-Za-zА-Яа-яЁё0-9]+", without_links)
