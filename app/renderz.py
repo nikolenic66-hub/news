@@ -302,7 +302,7 @@ async def secondary_player_search(message: str, client) -> str:
             "ВТОРИЧНЫЙ ПОИСК ПО ПУБЛИКАЦИЯМ (Bing News RSS). Это обсуждения/публикации, "
             "а не подтверждённая карточка базы RenderZ. Не выводи из них точные OVR или статы без "
             "открытой и проверенной карточки. Ссылки для дальнейшей проверки:\n"
-            + "\\n".join(items)
+            + "\n".join(items)
         )
     except Exception as exc:
         log.warning("Secondary player/card search failed: %s", type(exc).__name__)
