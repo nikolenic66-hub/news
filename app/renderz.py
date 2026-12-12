@@ -213,7 +213,9 @@ def _player_links(source: str, query: str) -> list[dict]:
     parser = _parse_html(source)
     requested_ovr_match = re.search(r"\b(\d{2,3})\b", query)
     requested_ovr = int(requested_ovr_match.group(1)) if requested_ovr_match else None
-    query_tokens = [token for token in _search_tokens(_transliterate_name_token(query)) if not token.isdigit()]
+    query_aliases = {"месси":"messi","роналду":"ronaldo","роналдо":"ronaldo","холанд":"haaland","мбаппе":"mbappe","беллингем":"bellingham","винисиус":"vinicius","салах":"salah","кейн":"kane","ямал":"yamal","родри":"rodri","фоден":"foden","неймар":"neymar","эссьен":"essien","руни":"rooney","фердинанд":"ferdinand","зидан":"zidane","кака":"kaka","рибери":"ribery"}
+    normalized = " ".join(aliases.get(token.casefold(), _transliterate_name_token(token)) for token in query.split())
+    tokens = [token for token in _search_tokens(normalized) if not token.isdigit()]
     # Require the complete player name, not a coincidental substring match.
     if not query_tokens:
         return []
