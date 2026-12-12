@@ -35,7 +35,8 @@ A code found in an article remains an unverified candidate. The bot does not red
 
 - Secondary Bing News player/card search now rejects undated, older-than-seven-day, and implausibly future-dated results.
 - These links remain secondary leads only and never become verified card statistics.
-- Verified RenderZ query contexts are now cached in SQLite across restarts with the existing 10-minute positive / 45-second negative TTLs. Only bounded parsed context is stored, not raw HTML. This is a query cache, not yet a complete structured player-card catalog.
+- Verified RenderZ query contexts are cached in SQLite across restarts with the existing 10-minute positive / 45-second negative TTLs. Only bounded parsed context is stored, not raw HTML.
+- Parsed player cards are also stored as structured SQLite records: card URL (version identity), player name, OVR, position, visible grouped stats, detail fields, source URL and fetch time. Later exact-name / exact-OVR lookups can reuse those records within the 10-minute freshness window. The cache grows only from cards actually searched; it is not an exhaustive game database.
 
 ## Data migration and compatibility
 
@@ -53,7 +54,7 @@ The PR must pass CI before this branch is considered code-validated. CI does not
 
 This increment does not yet deliver the full Vasek 2.0 roadmap. The following still require separate implementation and tests:
 
-1. Complete structured local player-card catalog with per-card provenance, version identity, field-level timestamps and safe refresh policy (the current persistent query cache is only a smaller first step).
+1. Expand the on-demand structured cache into broader coverage, with field-level freshness, safe refresh policy and reconciliation when RenderZ changes a card page. The current cache contains only cards already encountered in user searches.
 2. Reliable multi-player comparison and H2H/VSA/Manager Mode recommendations based only on verified fields.
 3. Multi-stage squad screenshot extraction with OCR/vision confidence and database cross-checking.
 4. A bounded agent/tool loop for query planning and source verification. Current data retrieval is still deterministic code before the model call, not autonomous tool use.
