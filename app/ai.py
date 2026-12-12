@@ -133,7 +133,7 @@ def _image_crop_parts(image_data, image_mime="image/jpeg"):
         raw = base64.b64decode(image_data, validate=True)
         image = Image.open(io.BytesIO(raw)).convert("RGB")
         width, height = image.size
-        if width < 2 or height < 2:
+        if width < 2 or height < 2 or width * height > 40_000_000:
             return []
         boxes = [
             (0, 0, width // 2, height // 2),
