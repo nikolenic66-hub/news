@@ -442,6 +442,13 @@ async def refresh_player_query(message: str, client) -> str:
 async def compare_player_context(message: str, client) -> str:
     """Compare two exact player cards using only fields parsed from RenderZ."""
     query = _extract_search_query(message)
+    mode_text = (message or "").casefold()
+    mode = (
+        "H2H" if re.search(r"\bh2h\b", mode_text) else
+        "VSA" if re.search(r"\bvsa\b", mode_text) else
+        "Manager Mode" if "manager mode" in mode_text or "менеджерский режим" in mode_text else ""
+    )
+    query = re.sub(r"(?i)\b(?:h2h|vsa)\b|manager\s+mode|менеджерский режим", " ", query)
     names = [
         part.strip() for part in re.split(
             r"(?i)\b(?:и|или|vs|versus|против|and|or)\b", query
@@ -486,7 +493,28 @@ async def compare_player_context(message: str, client) -> str:
         va, vb = da.get(key), db.get(key)
         if va or vb:
             lines.append(f"{label}: {va or 'не указано'} / {vb or 'не указано'}")
-    lines.append("Числа не определяют автоматически, кто лучше: для рекомендации нужны режим, позиция в схеме и стиль игры.")
+    if mode:
+        weights = {
+            "H2H": {"PAC":0.25,"DRI":0.25,"SHO":0.20,"PAS":0.15,"PHY":0.10,"DEF":0.05},
+            "VSA": {"OVR":0.45,"SHO":0.25,"PAC":0.15,"DRI":0.10,"PAS":0.05},
+            "Manager Mode": {"PAS":0.25,"DEF":0.25,"PHY":0.20,"PAC":0.10,"DRI":0.10,"SHO":0.10},
+        }[mode]
+        def score(card):
+            values = dict(fields(card))
+            values["OVR"] = card.get("ovr")
+            usable = [(key, weight) for key, weight in weights.items() if isinstance(values.get(key), int)]
+            total = sum(weight for _, weight in usable)
+            return (sum(values[key] * weight for key, weight in usable) / total, len(usable)) if total else (None, 0)
+        score_a, count_a = score(a)
+        score_b, count_b = score(b)
+        lines.append("Ориентировочная оценка под режим " + mode + " (эвристика по доступным полям RenderZ, не формула игры):")
+        if score_a is not None and score_b is not None and min(count_a, count_b) >= 3:
+            lines.append(f"- {player_name(a, da)}: {score_a:.1f}; {player_name(b, db)}: {score_b:.1f}.")
+            lines.append("Учитываются только доступные игровые показатели; схема, ранг, тренировка и личный стиль могут изменить выбор.")
+        else:
+            lines.append("Недостаточно общих подтверждённых полей для честной оценки. Не буду назначать победителя.")
+    else:
+        lines.append("Числа не определяют автоматически, кто лучше: укажи H2H, VSA или Manager Mode, позицию и стиль игры.")
     return "\n".join(lines)
 
 
