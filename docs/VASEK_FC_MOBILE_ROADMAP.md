@@ -532,7 +532,7 @@ Implemented on branch vasek-ai-upgrade-2026-12; see [VASEK_AI_UPGRADE_2026-12.md
 - Secondary player-news fallback now rejects stale, undated and implausibly future-dated results.
 - Verified RenderZ query context is cached in SQLite across restarts with positive/negative TTLs. Parsed cards are also stored as structured records (card URL/version, name, OVR, position, visible stats/details and fetch time); this on-demand cache is not exhaustive.
 
-Still not implemented: structured local player-card database, robust comparisons/recommendations, multi-stage squad screenshot extraction, autonomous bounded tool loop, and live Amvera smoke test. Do not mark the full Vasek 2.0 roadmap complete based on this increment.
+At the end of the first reliability increment (before the stage-two work below), the remaining items were broader player data, comparisons, multi-stage screenshot verification, bounded retrieval and live Amvera testing. The 2026-12-12 stage-two section below records the portions since implemented and the remaining release gates.
 
 
 ## 2026-12-12 — AI stage 2 implementation
