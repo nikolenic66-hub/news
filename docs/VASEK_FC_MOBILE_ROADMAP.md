@@ -533,3 +533,25 @@ Implemented on branch vasek-ai-upgrade-2026-12; see [VASEK_AI_UPGRADE_2026-12.md
 - Verified RenderZ query context is cached in SQLite across restarts with positive/negative TTLs. Parsed cards are also stored as structured records (card URL/version, name, OVR, position, visible stats/details and fetch time); this on-demand cache is not exhaustive.
 
 Still not implemented: structured local player-card database, robust comparisons/recommendations, multi-stage squad screenshot extraction, autonomous bounded tool loop, and live Amvera smoke test. Do not mark the full Vasek 2.0 roadmap complete based on this increment.
+
+
+## 2026-12-12 — AI stage 2 implementation
+
+Implemented on branch `vasek-ai-stage2` after merging the first reliability increment into `main`.
+
+- **Player data:** bounded public RenderZ pagination now continues through the available pages instead of stopping at the first matching page; exact card versions are stored in the structured SQLite cache. Admin `/refresh имя` invalidates the requested cached query/card records before fetching again, with a five-minute per-chat cooldown.
+- **Comparison:** `/players имя` and `/compare игрок 1 vs игрок 2` expose verified card records and numeric field differences. Optional H2H, VSA and Manager Mode heuristics are explicitly labelled estimates and are calculated only from available fields; they are not represented as the game's formula.
+- **Screenshot analysis:** vision requests use a two-pass flow: full-image extraction, then a second verification pass over four enlarged image crops. Unreadable OVR fields must remain unconfirmed. Pillow is used locally; no external OCR service or paid API was added.
+- **Bounded retrieval agent:** `app/agent.py` selects only the existing RenderZ, Bing News RSS and fresh FC Mobile intel adapters, with a hard maximum of three retrieval calls. The model cannot select arbitrary URLs or execute arbitrary tools. Source verification remains in code.
+- **Memory:** group memory remains separate from a new per-user preference note. The individual note is restricted to non-sensitive gaming preferences and response style, injected only for its author, and can be inspected with `/myprofile` or deleted with `/forgetme`. Group admins can still use `/forget` and `/clear`.
+
+### Stage 2 limitations and release gates
+
+- The player cache is on-demand, not an exhaustive catalog of every FC Mobile card. Only cards encountered through actual queries are stored.
+- Comparison heuristics are transparent, approximate and limited to shared visible RenderZ fields. They do not model training, rank, chemistry, gameplay feel or hidden game mechanics.
+- Two-pass vision improves readability checks but cannot guarantee OCR correctness; uncertain fields must be labelled or declined.
+- The retrieval agent is deterministic and bounded, not an unconstrained autonomous agent.
+- Per-user memory is generated after 20 messages from that participant; it is not model fine-tuning. The user can delete the preference note at any time.
+- CI cannot verify Groq model support for multi-image requests, real Telegram permissions, Amvera disk persistence or live image quality. These require deployment smoke tests.
+
+No tournaments, paid APIs, new credentials or Amvera environment changes were introduced.
