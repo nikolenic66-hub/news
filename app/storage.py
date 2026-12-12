@@ -21,6 +21,7 @@ async def init_db():
   CREATE TABLE IF NOT EXISTS player_cards(card_url TEXT PRIMARY KEY,player_name TEXT NOT NULL,ovr INTEGER NOT NULL,position TEXT NOT NULL,card_json TEXT NOT NULL,detail_json TEXT NOT NULL,fetched_at REAL NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_player_cards_name_ovr ON player_cards(player_name,ovr,fetched_at);
   CREATE TABLE IF NOT EXISTS user_activity(chat_id INTEGER NOT NULL,user_id INTEGER NOT NULL,message_count INTEGER NOT NULL DEFAULT 0,last_seen DATETIME,display_name TEXT,username TEXT,PRIMARY KEY(chat_id,user_id));
+  CREATE TABLE IF NOT EXISTS user_memory(chat_id INTEGER NOT NULL,user_id INTEGER NOT NULL,memory TEXT NOT NULL DEFAULT '',updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(chat_id,user_id));
   CREATE TABLE IF NOT EXISTS app_migrations(version INTEGER PRIMARY KEY);
   """)
   columns=await (await db.execute("PRAGMA table_info(settings)")).fetchall()
@@ -76,7 +77,7 @@ async def user_count(chat_id):
   cur=await db.execute("SELECT COUNT(*) FROM users WHERE chat_id=?",(chat_id,));return (await cur.fetchone())[0]
 async def clear_chat(chat_id):
  async with aiosqlite.connect(DB_PATH, timeout=30) as db:
-  for table in ("messages","users","group_memory","user_activity"):
+  for table in ("messages","users","group_memory","user_activity","user_memory"):
    await db.execute(f"DELETE FROM {table} WHERE chat_id=?",(chat_id,))
   await db.commit()
 async def save_intel_item(kind,item_key,title,summary,url,source,published_at=''):
@@ -143,7 +144,7 @@ async def get_recent_intel(limit=8):
 
 async def get_recent_promo_codes(limit=8):
  async with aiosqlite.connect(DB_PATH, timeout=30) as db:
-  cur=await db.execute("SELECT code,reward,source,source_url,first_seen FROM promo_codes WHERE first_seen >= datetime('now','-30 days') ORDER BY first_seen DESC LIMIT ?",(max(1,min(20,int(limit))),))
+  cur=await db.execute("SELECT code,reward,source,source_url,last_seen FROM promo_codes WHERE last_seen >= datetime('now','-48 hours') ORDER BY last_seen DESC LIMIT ?",(max(1,min(20,int(limit))),))
   return await cur.fetchall()
 
 async def get_enabled_group_chats():
@@ -151,6 +152,27 @@ async def get_enabled_group_chats():
   cur=await db.execute('SELECT DISTINCT m.chat_id FROM messages m LEFT JOIN settings s ON s.chat_id=m.chat_id WHERE m.chat_id < 0 AND COALESCE(s.enabled,1)=1')
   return [row[0] for row in await cur.fetchall()]
 
+
+
+async def get_user_memory(chat_id, user_id):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  row=await (await db.execute("SELECT memory FROM user_memory WHERE chat_id=? AND user_id=?",(chat_id,user_id))).fetchone()
+ return row[0] if row else ""
+
+async def save_user_memory(chat_id, user_id, memory):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  await db.execute("INSERT INTO user_memory(chat_id,user_id,memory) VALUES(?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET memory=excluded.memory,updated_at=CURRENT_TIMESTAMP",(chat_id,user_id,(memory or "")[:1200]))
+  await db.commit()
+
+async def clear_user_memory(chat_id, user_id):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  await db.execute("DELETE FROM user_memory WHERE chat_id=? AND user_id=?",(chat_id,user_id))
+  await db.commit()
+
+async def user_history(chat_id, user_id, limit=30):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  rows=await (await db.execute("SELECT role,content FROM messages WHERE chat_id=? AND user_id=? AND role='user' ORDER BY id DESC LIMIT ?",(chat_id,user_id,max(1,min(60,int(limit)))))).fetchall()
+ return [{"role":row[0],"content":row[1]} for row in reversed(rows)]
 
 async def get_user_stats(chat_id, user_id):
  async with aiosqlite.connect(DB_PATH, timeout=30) as db:

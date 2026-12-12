@@ -3,6 +3,9 @@ import tempfile
 import time
 import unittest
 
+os.environ.setdefault("DB_PATH", ":memory:")
+from unittest.mock import AsyncMock, patch
+
 import aiosqlite
 from app import renderz
 from datetime import datetime, timedelta, timezone
@@ -10,6 +13,7 @@ from email.utils import format_datetime
 
 from app.renderz import (
     _detail_fields,
+    compare_player_context,
     _extract_search_query,
     _format_card,
     _player_links,
@@ -189,6 +193,74 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await renderz._load_cached_cards("Ronaldo"), [])
             finally:
                 renderz.DB_PATH = old_path
+
+    async def test_comparison_uses_only_common_verified_fields(self):
+        cards = {
+            "Messi": [{
+                "card": {"url":"https://renderz.app/player/messi","label":"115 RW Messi","ovr":115,"position":"RW","PAC":140,"SHO":150,"PAS":160},
+                "detail": {"name":"Lionel Messi","program":"Icons"},
+                "fetched_at": time.time(),
+            }],
+            "Ronaldo": [{
+                "card": {"url":"https://renderz.app/player/ronaldo","label":"116 ST Ronaldo","ovr":116,"position":"ST","PAC":145,"SHO":155,"DEF":80},
+                "detail": {"name":"Cristiano Ronaldo","program":"Icons"},
+                "fetched_at": time.time(),
+            }],
+        }
+        async def fake_cards(name):
+            return cards.get(name, [])
+        with patch.object(renderz, "player_context", new=AsyncMock(return_value="verified")), \
+             patch.object(renderz, "_load_cached_cards", new=AsyncMock(side_effect=fake_cards)):
+            result = await compare_player_context("Compare Messi vs Ronaldo H2H", object())
+        self.assertIn("115 OVR", result)
+        self.assertIn("116 OVR", result)
+        self.assertIn("PAC: 140 против 145", result)
+        self.assertNotIn("DEF:", result)
+        self.assertIn("разница", result)
+        self.assertIn("режим H2H", result)
+        self.assertIn("Ориентировочная оценка", result)
+
+    async def test_van_dijk_common_russian_spelling_matches_renderz(self):
+        query = "дейк"
+        renderz._cache.pop(query, None)
+        list_html = '<a href="/player/1-van-dijk">120 CB Virgil van Dijk 130 DEF</a>'
+        detail_html = "<html><body>Player detail</body></html>"
+        fetch_page = AsyncMock(side_effect=[list_html] * renderz.MAX_SEARCH_PAGES + [detail_html])
+        try:
+            self.assertEqual(_extract_search_query("Дейк stats"), "Дейк")
+            self.assertTrue(is_player_data_question("Дейк stats"))
+            self.assertEqual(
+                _player_links(list_html, "Dijk")[0]["url"],
+                "https://renderz.app/player/1-van-dijk",
+            )
+            with patch("app.renderz._get_page", fetch_page):
+                result = await renderz.player_context("Дейк stats", object())
+            self.assertTrue(is_verified_player_context(result), result)
+            self.assertIn("Virgil van Dijk", result)
+            self.assertEqual(fetch_page.await_count, renderz.MAX_SEARCH_PAGES + 1)
+            self.assertEqual(fetch_page.await_args_list[0].args[1], renderz.PLAYERS_URL)
+        finally:
+            renderz._cache.pop(query, None)
+
+    async def test_multi_player_search_fetches_each_list_page_once(self):
+        query = "messi vs ronaldo"
+        renderz._cache.pop(query, None)
+        list_html = """
+        <a href="/player/1-messi">115 ST Lionel Messi 150 PAC</a>
+        <a href="/player/2-ronaldo">116 ST Cristiano Ronaldo 151 PAC</a>
+        """
+        detail_html = "<html><body>Player detail</body></html>"
+        fetch_page = AsyncMock(side_effect=[list_html, detail_html, detail_html])
+        try:
+            with patch("app.renderz._get_page", fetch_page):
+                result = await renderz.player_context("Compare Messi vs Ronaldo", object())
+            self.assertTrue(is_verified_player_context(result))
+            self.assertIn("Lionel Messi", result)
+            self.assertIn("Cristiano Ronaldo", result)
+            self.assertEqual(fetch_page.await_count, 3)
+            self.assertEqual(fetch_page.await_args_list[0].args[1], renderz.PLAYERS_URL)
+        finally:
+            renderz._cache.pop(query, None)
 
     async def test_secondary_search_excludes_stale_undated_and_future_publications(self):
         from unittest.mock import AsyncMock

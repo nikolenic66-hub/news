@@ -50,14 +50,14 @@ GitHub Actions runs:
 
 The PR must pass CI before this branch is considered code-validated. CI does not verify live Groq quality, Telegram group permissions, persistent-volume behavior on Amvera, or production delivery. Those require a post-deploy smoke test.
 
-## Remaining work — not claimed as implemented
+## Remaining work at the end of the first increment (before stage 2)
 
-This increment does not yet deliver the full Vasek 2.0 roadmap. The following still require separate implementation and tests:
+This document records the first increment only. The following items were still open at that point; see the later stage-two section in VASEK_FC_MOBILE_ROADMAP.md for work completed afterwards:
 
 1. Expand the on-demand structured cache into broader coverage, with field-level freshness, safe refresh policy and reconciliation when RenderZ changes a card page. The current cache contains only cards already encountered in user searches.
-2. Reliable multi-player comparison and H2H/VSA/Manager Mode recommendations based only on verified fields.
-3. Multi-stage squad screenshot extraction with OCR/vision confidence and database cross-checking.
-4. A bounded agent/tool loop for query planning and source verification. Current data retrieval is still deterministic code before the model call, not autonomous tool use.
+2. Deeper multi-player comparison and mode-specific recommendations beyond the initial field-based comparison added in stage 2.
+3. Broader real-screenshot evaluation and cross-checking recognized squad players against the structured card cache; stage 2 added a two-pass crop-verification flow.
+4. Any future model-directed tool planning beyond the deterministic allow-listed retrieval loop added in stage 2.
 5. More extensive scenario tests against anonymized real FC Mobile screenshots and representative group conversations.
 6. Amvera deployment smoke test and confirmation that SQLite lives on persistent storage.
 

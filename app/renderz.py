@@ -59,7 +59,15 @@ async def _load_cached_cards(player_query: str):
     """Return fresh, previously parsed cards matching every requested name token."""
     requested_ovr_match = re.search(r"\b(\d{2,3})\b", player_query or "")
     requested_ovr = int(requested_ovr_match.group(1)) if requested_ovr_match else None
-    query_tokens = [token for token in _search_tokens(player_query) if not token.isdigit()]
+    aliases = {
+        "месси":"messi","дейк":"dijk","дэйк":"dijk","роналду":"ronaldo","роналдо":"ronaldo","холанд":"haaland",
+        "мбаппе":"mbappe","беллингем":"bellingham","винисиус":"vinicius","салах":"salah",
+        "кейн":"kane","ямал":"yamal","родри":"rodri","сон":"son","фоден":"foden",
+        "неймар":"neymar","эссьен":"essien","руни":"rooney","фердинанд":"ferdinand",
+        "зидан":"zidane","кака":"kaka","рибери":"ribery",
+    }
+    normalized_query = " ".join(aliases.get(token.casefold(), _transliterate_name_token(token)) for token in (player_query or "").split())
+    query_tokens = [token for token in _search_tokens(normalized_query) if not token.isdigit()]
     if not query_tokens:
         return []
     try:
@@ -409,6 +417,117 @@ async def secondary_player_search(message: str, client) -> str:
         log.warning("Secondary player/card search failed: %s", type(exc).__name__)
         return "Вторичный поиск публикаций тоже сейчас недоступен."
 
+
+async def refresh_player_query(message: str, client) -> str:
+    """Invalidate only the requested player's cached query/cards, then fetch again."""
+    query = _extract_search_query(message)
+    if len(query) < 2:
+        return "Укажи имя игрока для обновления."
+    key = query.casefold()
+    aliases = {"месси":"messi","дейк":"dijk","дэйк":"dijk","роналду":"ronaldo","роналдо":"ronaldo","холанд":"haaland","мбаппе":"mbappe","беллингем":"bellingham","винисиус":"vinicius","салах":"salah","кейн":"kane","ямал":"yamal","родри":"rodri","фоден":"foden","неймар":"neymar","эссьен":"essien","руни":"rooney","фердинанд":"ferdinand","зидан":"zidane","кака":"kaka","рибери":"ribery"}
+    normalized = " ".join(aliases.get(token.casefold(), _transliterate_name_token(token)) for token in query.split())
+    tokens = [token for token in _search_tokens(normalized) if not token.isdigit()]
+    _cache.pop(key, None)
+    try:
+        async with aiosqlite.connect(DB_PATH, timeout=10) as db:
+            await db.execute("DELETE FROM player_card_search_cache WHERE cache_key=?", (key,))
+            rows = await (await db.execute("SELECT card_url,player_name,card_json FROM player_cards")).fetchall()
+            stale_urls = []
+            for card_url, player_name, card_json in rows:
+                try:
+                    card = json.loads(card_json)
+                except (TypeError, ValueError):
+                    continue
+                label_name = " ".join((card.get("label") or "").split()[2:])
+                if tokens and all(token in _search_tokens(player_name + " " + label_name) for token in tokens):
+                    stale_urls.append(card_url)
+            if stale_urls:
+                await db.executemany("DELETE FROM player_cards WHERE card_url=?", [(url,) for url in stale_urls])
+            await db.commit()
+    except Exception as exc:
+        log.warning("Player cache invalidation failed: %s", type(exc).__name__)
+    return await player_context(query + " player card", client)
+
+
+async def compare_player_context(message: str, client) -> str:
+    """Compare two exact player cards using only fields parsed from RenderZ."""
+    query = _extract_search_query(message)
+    mode_text = (message or "").casefold()
+    mode = (
+        "H2H" if re.search(r"\bh2h\b", mode_text) else
+        "VSA" if re.search(r"\bvsa\b", mode_text) else
+        "Manager Mode" if "manager mode" in mode_text or "менеджерский режим" in mode_text else ""
+    )
+    query = re.sub(r"(?i)\b(?:h2h|vsa)\b|manager\s+mode|менеджерский режим", " ", query)
+    names = [
+        part.strip() for part in re.split(
+            r"(?i)\b(?:и|или|vs|versus|против|and|or)\b", query
+        ) if _search_tokens(part)
+    ]
+    if len(names) != 2:
+        return "Для сравнения назови ровно двух игроков: /compare Месси vs Роналду."
+    selected = []
+    for name in names:
+        await player_context(name + " player card", client)
+        cards = await _load_cached_cards(name)
+        if not cards:
+            return (
+                "Не удалось подтвердить обе карточки в RenderZ. "
+                "Сравнение не буду придумывать. Не найдено: " + name
+            )
+        selected.append(cards[0])
+
+    left, right = selected
+    a, b = left["card"], right["card"]
+    da, db = left["detail"], right["detail"]
+    def player_name(card, detail):
+        return detail.get("name") or card.get("label") or "Игрок"
+    def fields(card):
+        return {key: card[key] for key in ("PAC", "SHO", "PAS", "DRI", "DEF", "PHY") if isinstance(card.get(key), int)}
+    fa, fb = fields(a), fields(b)
+    common = [key for key in ("PAC", "SHO", "PAS", "DRI", "DEF", "PHY") if key in fa and key in fb]
+    lines = [
+        "СРАВНЕНИЕ КАРТОЧЕК RENDERZ — значения из публичных страниц, получены "
+        + time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()) + ".",
+        f"1) {player_name(a, da)} — {a.get('ovr')} OVR, {a.get('position')}; {a['url']}",
+        f"2) {player_name(b, db)} — {b.get('ovr')} OVR, {b.get('position')}; {b['url']}",
+    ]
+    if common:
+        lines.append("Общие характеристики (разница указана как первый игрок минус второй):")
+        for key in common:
+            delta = fa[key] - fb[key]
+            lines.append(f"- {key}: {fa[key]} против {fb[key]} (разница {delta:+d})")
+    else:
+        lines.append("У карточек нет общих числовых характеристик в списке RenderZ; числовое сравнение ограничено OVR и позицией.")
+    for label, key in (("Программа", "program"), ("Финты", "skill_moves"), ("Сильная/слабая нога", "strong_foot"), ("Work rate", "work_rate")):
+        va, vb = da.get(key), db.get(key)
+        if va or vb:
+            lines.append(f"{label}: {va or 'не указано'} / {vb or 'не указано'}")
+    if mode:
+        weights = {
+            "H2H": {"PAC":0.25,"DRI":0.25,"SHO":0.20,"PAS":0.15,"PHY":0.10,"DEF":0.05},
+            "VSA": {"OVR":0.45,"SHO":0.25,"PAC":0.15,"DRI":0.10,"PAS":0.05},
+            "Manager Mode": {"PAS":0.25,"DEF":0.25,"PHY":0.20,"PAC":0.10,"DRI":0.10,"SHO":0.10},
+        }[mode]
+        def score(card):
+            values = dict(fields(card))
+            values["OVR"] = card.get("ovr")
+            usable = [(key, weight) for key, weight in weights.items() if isinstance(values.get(key), int)]
+            total = sum(weight for _, weight in usable)
+            return (sum(values[key] * weight for key, weight in usable) / total, len(usable)) if total else (None, 0)
+        score_a, count_a = score(a)
+        score_b, count_b = score(b)
+        lines.append("Ориентировочная оценка под режим " + mode + " (эвристика по доступным полям RenderZ, не формула игры):")
+        if score_a is not None and score_b is not None and min(count_a, count_b) >= 3:
+            lines.append(f"- {player_name(a, da)}: {score_a:.1f}; {player_name(b, db)}: {score_b:.1f}.")
+            lines.append("Учитываются только доступные игровые показатели; схема, ранг, тренировка и личный стиль могут изменить выбор.")
+        else:
+            lines.append("Недостаточно общих подтверждённых полей для честной оценки. Не буду назначать победителя.")
+    else:
+        lines.append("Числа не определяют автоматически, кто лучше: укажи H2H, VSA или Manager Mode, позицию и стиль игры.")
+    return "\n".join(lines)
+
+
 def is_verified_player_context(context: str) -> bool:
     """True only when RenderZ returned at least one parsed player card."""
     return bool((context or "").startswith("ПРОВЕРЕННЫЕ ДАННЫЕ КАРТОЧЕК RENDERZ"))
@@ -462,14 +581,14 @@ async def player_context(message: str, client) -> str:
         "ямал": "Yamal", "родри": "Rodri", "сон": "Son", "фоден": "Foden",
         "неймар": "Neymar", "неймара": "Neymar", "эссьен": "Essien",
         "руни": "Rooney", "фердинанд": "Ferdinand",
-        "ван": "van", "дэйк": "Dijk", "де": "de", "брюйне": "Bruyne",
+        "ван": "van", "дэйк": "Dijk", "дейк": "Dijk", "де": "de", "брюйне": "Bruyne",
         "кварацхелия": "Kvaratskhelia", "кварацхелии": "Kvaratskhelia",
         "лэмпард": "Lampard", "джеррард": "Gerrard", "зидан": "Zidane",
         "кака": "Kaka", "лам": "Lahm", "рибери": "Ribery",
     }
     raw_queries = [
         part.strip() for part in re.split(r"(?i)\b(?:и|или|vs|versus|против|and|or)\b", query)
-        if _search_tokens(part)
+        if _search_tokens(" ".join(_transliterate_name_token(token) for token in part.split()))
     ]
     search_queries = []
     for raw_query in raw_queries:
@@ -500,38 +619,57 @@ async def player_context(message: str, client) -> str:
     # The search parameter is a normal page URL; results are accepted only when
     # the returned visible card labels actually match the requested words.
     errors = []
-    cards_by_url = {}
-    details_by_url = {}
     successful_fetch = False
-    found_query_count = 0
+    matched_by_query = {player_query: [] for player_query in search_queries}
+    details_by_url = {}
+
+    # Reuse cached cards first; missing names share the same bounded list-page fetches.
     for player_query in search_queries:
         cached_cards = await _load_cached_cards(player_query)
         if cached_cards:
-            found_query_count += 1
-            for cached in cached_cards:
-                card = cached["card"]
-                cards_by_url.setdefault(card["url"], card)
-                details_by_url[card["url"]] = cached["detail"]
-            continue
-        matched = []
-        for page_number in range(1, MAX_SEARCH_PAGES + 1):
-            url = PLAYERS_URL if page_number == 1 else f"{PLAYERS_URL}?page={page_number}"
-            try:
-                page = await _get_page(client, url)
-                successful_fetch = True
-                matched = _player_links(page, player_query)
-                if matched:
-                    break
-            except Exception as exc:
-                errors.append(type(exc).__name__)
-                # A page failure should not trigger a burst of requests.
+            matched_by_query[player_query].extend(item["card"] for item in cached_cards)
+            for item in cached_cards:
+                details_by_url[item["card"]["url"]] = item["detail"]
+
+    pending_queries = [
+        player_query for player_query in search_queries
+        if not matched_by_query[player_query]
+    ]
+    for page_number in range(1, MAX_SEARCH_PAGES + 1):
+        if not pending_queries:
+            break
+        url = PLAYERS_URL if page_number == 1 else f"{PLAYERS_URL}?page={page_number}"
+        try:
+            page = await _get_page(client, url)
+            successful_fetch = True
+        except Exception as exc:
+            errors.append(type(exc).__name__)
+            # A page failure should not trigger a burst of requests.
+            break
+        for player_query in pending_queries:
+            existing_urls = {card["url"] for card in matched_by_query[player_query]}
+            for card in _player_links(page, player_query):
+                if card["url"] not in existing_urls:
+                    matched_by_query[player_query].append(card)
+                    existing_urls.add(card["url"])
+        if len(search_queries) > 1 and all(matched_by_query.values()):
+            break
+        if all(len(matched_by_query[player_query]) >= MAX_RESULTS for player_query in pending_queries):
+            break
+
+    found_query_count = sum(bool(matched_by_query[player_query]) for player_query in search_queries)
+    cards_by_url = {}
+    # Reserve one result for every requested player before filling remaining slots.
+    for player_query in search_queries:
+        if matched_by_query[player_query]:
+            card = matched_by_query[player_query][0]
+            cards_by_url.setdefault(card["url"], card)
+    for player_query in search_queries:
+        for card in matched_by_query[player_query][1:]:
+            if len(cards_by_url) >= MAX_RESULTS:
                 break
-        if matched:
-            found_query_count += 1
-        for card in matched:
             cards_by_url.setdefault(card["url"], card)
     cards = list(cards_by_url.values())[:MAX_RESULTS]
-
     if not cards:
         if successful_fetch:
             log.info("RenderZ pages loaded but no matching public card was parsed for query=%r", query)

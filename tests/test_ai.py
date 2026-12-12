@@ -26,6 +26,27 @@ class VisionPromptTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(latest["content"][1]["type"], "image_url")
         self.assertEqual(completion.await_args.kwargs["model"], ai.GROQ_VISION_MODEL)
 
+    async def test_private_preference_summary_filters_non_game_and_sensitive_messages(self):
+        with patch.object(ai, "_completion", new=AsyncMock(return_value="Предпочитает H2H и короткие ответы.")) as completion:
+            result = await ai.summarize_user_preferences("", [
+                {"role":"user","content":"В FC Mobile люблю H2H и короткие ответы."},
+                {"role":"user","content":"Мой телефон +358 40 123 4567, кстати FC Mobile."},
+                {"role":"user","content":"Вчера купил продукты."},
+            ])
+        self.assertIn("H2H", result)
+        prompt = completion.await_args.args[0][-1]["content"]
+        self.assertIn("люблю H2H", prompt)
+        self.assertNotIn("+358 40 123 4567", prompt)
+        self.assertNotIn("купил продукты", prompt)
+
+    async def test_private_preference_summary_does_not_call_model_without_relevant_messages(self):
+        with patch.object(ai, "_completion", new=AsyncMock()) as completion:
+            result = await ai.summarize_user_preferences("Старое игровое предпочтение", [
+                {"role":"user","content":"Просто привет"}
+            ])
+        self.assertEqual(result, "Старое игровое предпочтение")
+        completion.assert_not_awaited()
+
     async def test_image_is_added_as_user_turn_when_history_ends_with_assistant(self):
         messages = [
             {"role": "user", "content": "Игрок: привет"},
