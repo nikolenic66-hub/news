@@ -152,13 +152,53 @@ async def handle_command(message, command, args):
     if command == "start":
         await send(chat_id, f"Я {BOT_NAME} — свой человек в чате FC Mobile. Обсуждаю карточки, составы и тактики, могу пошутить и иногда сам вклиниться в тему.\n/help", message.get("message_id"))
     elif command == "help":
-        await send(chat_id, "/status — настройки чата\n/on, /off — включить или выключить меня (админы)\n/activity 0-50 — шанс моей инициативы (админы)\n/persona текст — мой характер (админы)\n/memory — долговременная память (админы)\n/forget — очистить только память (админы)\n/clear — очистить историю и память (админы)\n/stats — твоя статистика в чате\n/top — рейтинг активности\n/news — свежие новости FC Mobile\n/sources — источники и время обновления\n/poll вопрос | вариант 1 | вариант 2 — опрос (админ)\n\nУпомяни меня или ответь на моё сообщение, чтобы вызвать меня напрямую.", message.get("message_id"))
+        await send(chat_id, "/status — настройки чата\n/on, /off — включить или выключить меня (админы)\n/activity 0-50 — шанс моей инициативы (админы)\n/persona текст — мой характер (админы)\n/memory — память группы (админы)\n/forget — очистить память группы (админы)\n/myprofile — твои игровые предпочтения\n/forgetme — удалить твою заметку предпочтений\n/clear — очистить историю и память группы (админы)\n/stats — твоя статистика в чате\n/top — рейтинг активности\n/news — свежие новости FC Mobile\n/sources — источники и время обновления\n/players имя — найти карточки игрока\n/compare игрок 1 vs игрок 2 — сравнить карты\n/refresh имя — обновить карточку (админы)\n/poll вопрос | вариант 1 | вариант 2 — опрос (админ)\n\nУпомяни меня или ответь на моё сообщение, чтобы вызвать меня напрямую.", message.get("message_id"))
     elif command == "news":
         answer = format_news_digest(await get_recent_intel(20), limit=6)
         await send(chat_id, "📰 Новости FC Mobile\n\n" + answer, message.get("message_id"))
     elif command == "sources":
         answer = format_sources_status(await get_recent_intel(20), limit=8)
         await send(chat_id, "🔎 Источники Васька\n\n" + answer, message.get("message_id"))
+    elif command == "myprofile":
+        profile = await get_user_memory(chat_id, user.get("id"))
+        await send(chat_id, profile or "Пока нет сохранённых игровых предпочтений. Я запоминаю только устойчивые игровые настройки и пожелания к ответам.", message.get("message_id"))
+    elif command == "forgetme":
+        await clear_user_memory(chat_id, user.get("id"))
+        user_summary_counter.pop((chat_id, user.get("id")), None)
+        await send(chat_id, "Твоя личная заметка игровых предпочтений удалена. История чата не затрагивается.", message.get("message_id"))
+    elif command == "players":
+        if not args:
+            await send(chat_id, "Формат: /players имя игрока [OVR].", message.get("message_id")); return
+        try:
+            result = await player_context(args + " player card", HTTP)
+        except Exception:
+            log.exception("Manual player lookup failed")
+            result = "RenderZ сейчас недоступен. Точные характеристики не подтверждены."
+        await send(chat_id, result or "Не удалось получить подтверждённую карточку.", message.get("message_id"))
+    elif command == "compare":
+        if not args:
+            await send(chat_id, "Формат: /compare Месси vs Роналду.", message.get("message_id")); return
+        try:
+            result = await compare_player_context("Сравни " + args, HTTP)
+        except Exception:
+            log.exception("Player comparison failed")
+            result = "Не удалось выполнить сравнение по данным RenderZ."
+        await send(chat_id, result, message.get("message_id"))
+    elif command == "refresh":
+        if not args:
+            await send(chat_id, "Формат: /refresh имя игрока [OVR].", message.get("message_id")); return
+        if not await is_admin(message):
+            await send(chat_id, "Обновление карточек вручную доступно администраторам.", message.get("message_id")); return
+        now = time.time()
+        if now - last_refresh.get(chat_id, 0) < 300:
+            await send(chat_id, "Подожди пять минут между ручными обновлениями, чтобы не перегружать RenderZ.", message.get("message_id")); return
+        last_refresh[chat_id] = now
+        try:
+            result = await player_context(args + " player card", HTTP)
+        except Exception:
+            log.exception("Manual player refresh failed")
+            result = "Не удалось обновить карточку; предыдущий кэш сохранён."
+        await send(chat_id, result or "Карточка не найдена в публичных страницах RenderZ.", message.get("message_id"))
     elif command == "stats":
         stats = await get_user_stats(chat_id, user.get("id"))
         await send(chat_id, f"Твоя статистика в этом чате: сообщений — {stats['messages']}. Последняя активность: {stats['last_seen'] or 'пока нет данных'}.", message.get("message_id"))
