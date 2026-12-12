@@ -1,12 +1,25 @@
 import unittest
-from app.logic import is_fc_topic,is_direct_message,should_spontaneously_reply,is_bot_name_call,is_recent_bot_followup
+from app.logic import is_fc_topic,is_direct_message,should_spontaneously_reply,is_bot_name_call,is_recent_bot_followup,is_conversation_candidate
 class LogicTests(unittest.TestCase):
  def test_fc_topic_detected(self):
   self.assertTrue(is_fc_topic("Какой OVR у этой карточки?"))
   self.assertTrue(is_fc_topic("Собрал новый состав"))
  def test_offtopic_ignored(self):
   self.assertFalse(is_fc_topic("Кто смотрел кино вчера?"))
- def test_direct_mentions(self):
+ def test_conversation_candidate_accepts_non_game_topics(self):
+  self.assertTrue(is_conversation_candidate("Кто вчера смотрел новый фильм?"))
+  self.assertTrue(is_conversation_candidate("Думаю купить новый телефон, что посоветуете?"))
+  self.assertTrue(is_conversation_candidate("Сегодня на улице вообще какой-то кошмар"))
+ def test_conversation_candidate_rejects_noise(self):
+  self.assertFalse(is_conversation_candidate("ага"))
+  self.assertFalse(is_conversation_candidate("Спасибо!"))
+  self.assertFalse(is_conversation_candidate("/status"))
+  self.assertFalse(is_conversation_candidate("https://example.com/some-long-link"))
+ def test_ambient_participation_is_not_limited_to_fc_mobile(self):
+  self.assertTrue(should_spontaneously_reply("Кто вчера смотрел новый фильм?",.2,.1,180))
+  self.assertFalse(should_spontaneously_reply("Кто вчера смотрел новый фильм?",.2,.1,20))
+  self.assertFalse(should_spontaneously_reply("Кто вчера смотрел новый фильм?",0,.1,180))
+
   self.assertTrue(is_direct_message("привет @FCMate_bot","FCMate_bot",False))
   self.assertTrue(is_direct_message("ответ","FCMate_bot",True))
   self.assertFalse(is_direct_message("просто чат","FCMate_bot",False))
