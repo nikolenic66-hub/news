@@ -183,7 +183,7 @@ async def reply(messages, persona, image_data=None, image_mime='image/jpeg'):
             previous = latest.get("content", "")
             text = previous if isinstance(previous, str) else "Текст и изображение пользователя."
             latest["content"] = [
-                {"type": "text", "text": extraction_prompt + "\\nЗапрос: " + text},
+                {"type": "text", "text": extraction_prompt + "\nЗапрос: " + text},
                 image_part,
             ]
             attached = True
@@ -202,7 +202,7 @@ async def reply(messages, persona, image_data=None, image_mime='image/jpeg'):
                 "Для каждого поля оставь confidence high/medium/low; medium/low явно пометь как сомнительное. "
                 "Не повышай уверенность ради полноты. Если цифра не читается — напиши «не удалось надёжно прочитать». "
                 "После проверки дай компактный ответ по запросу игрока, не выдумывай тактику или статы."
-                "\\nЧЕРНОВОЕ РАСПОЗНАВАНИЕ (это гипотеза, не факт):\\n" + draft
+                "\nЧЕРНОВОЕ РАСПОЗНАВАНИЕ (это гипотеза, не факт):\n" + draft
             )
             second_pass = [dict(item) for item in request_messages]
             if second_pass and second_pass[-1].get("role") == "user":
