@@ -7,6 +7,7 @@ controls. Keep requests low-volume and cache results.
 from __future__ import annotations
 
 import asyncio
+import aiosqlite
 import email.utils
 import logging
 import re
@@ -14,6 +15,8 @@ import time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import quote_plus, urljoin
+
+from .config import DB_PATH
 import xml.etree.ElementTree as ET
 
 BASE_URL = "https://renderz.app"
@@ -25,8 +28,45 @@ REQUEST_TIMEOUT = 18
 MAX_RESULTS = 4
 MAX_SEARCH_PAGES = 8
 
+
 _cache: dict[str, tuple[float, str]] = {}
 _cache_lock = asyncio.Lock()
+
+
+async def _load_persistent_cache(cache_key: str):
+    """Load a query result from SQLite while respecting positive/negative TTLs."""
+    try:
+        async with aiosqlite.connect(DB_PATH, timeout=10) as db:
+            row = await (await db.execute(
+                "SELECT context, fetched_at FROM player_card_search_cache WHERE cache_key=?",
+                (cache_key,),
+            )).fetchone()
+    except Exception as exc:
+        log.debug("Player cache read unavailable: %s", type(exc).__name__)
+        return None
+    if not row:
+        return None
+    context, fetched_at = row
+    ttl = CACHE_TTL if is_verified_player_context(context) else NEGATIVE_CACHE_TTL
+    age = time.time() - float(fetched_at)
+    if age < 0 or age >= ttl:
+        return None
+    return context
+
+
+async def _save_persistent_cache(cache_key: str, context: str):
+    """Persist only bounded, source-grounded query context; never store raw pages."""
+    try:
+        async with aiosqlite.connect(DB_PATH, timeout=10) as db:
+            await db.execute(
+                "INSERT INTO player_card_search_cache(cache_key,context,fetched_at) VALUES(?,?,?) "
+                "ON CONFLICT(cache_key) DO UPDATE SET context=excluded.context,fetched_at=excluded.fetched_at",
+                (cache_key, (context or "")[:9000], time.time()),
+            )
+            await db.commit()
+    except Exception as exc:
+        # A cache write must never make a live player lookup fail.
+        log.debug("Player cache write unavailable: %s", type(exc).__name__)
 
 
 class _PageText(HTMLParser):
@@ -389,6 +429,12 @@ async def player_context(message: str, client) -> str:
             if time.monotonic() - cached[0] < ttl:
                 return cached[1]
 
+    persistent_context = await _load_persistent_cache(cache_key)
+    if persistent_context:
+        async with _cache_lock:
+            _cache[cache_key] = (time.monotonic(), persistent_context)
+        return persistent_context
+
     # Use the public player-list page, not undocumented JSON/mobile endpoints.
     # The search parameter is a normal page URL; results are accepted only when
     # the returned visible card labels actually match the requested words.
@@ -433,6 +479,7 @@ async def player_context(message: str, client) -> str:
             )
         async with _cache_lock:
             _cache[cache_key] = (time.monotonic(), context)
+        await _save_persistent_cache(cache_key, context)
         return context
 
     log.info("RenderZ parsed %s matching player card(s) for query=%r", len(cards), query)
@@ -461,4 +508,5 @@ async def player_context(message: str, client) -> str:
     )
     async with _cache_lock:
         _cache[cache_key] = (time.monotonic(), context)
+    await _save_persistent_cache(cache_key, context)
     return context
