@@ -18,8 +18,10 @@ class AIResilienceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bounded[0]["role"], "system")
         self.assertTrue(bounded[0]["content"].startswith("persona-"))
         self.assertLessEqual(len(bounded[0]["content"]), 14000)
-        self.assertLessEqual(len(bounded[-1]["content"]), 650)
-        self.assertLessEqual(len([m for m in bounded if m["role"] != "system"]), 8)
+        self.assertLessEqual(len(bounded[-1]["content"]), 1200)
+        self.assertLessEqual(len([m for m in bounded if m["role"] != "system"]), 10)
+        self.assertEqual(ai._MAX_TEXT_OUTPUT_TOKENS, 700)
+        self.assertEqual(ai._MAX_VISION_OUTPUT_TOKENS, 900)
 
     async def test_429_retries_once_then_succeeds_and_caps_output(self):
         import httpx

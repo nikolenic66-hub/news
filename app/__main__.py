@@ -12,6 +12,9 @@ from .storage import (
     init_db, add_message, history, get_memory, save_memory, get_settings,
     set_setting, user_count, clear_chat, get_enabled_group_chats,
     get_user_stats, get_top_users, get_recent_intel,
+    enqueue_promo_alert_deliveries, get_pending_promo_alert_deliveries,
+    mark_promo_alert_delivery_sent, mark_promo_alert_delivery_failed,
+    finalize_promo_alert_if_delivered,
 )
 from .logic import is_fc_topic, is_bot_name_call, is_recent_bot_followup, should_spontaneously_reply
 from .ai import reply, summarize, ProviderError
@@ -58,17 +61,34 @@ async def send(chat_id, text, reply_to=None):
     return await telegram("sendMessage", **payload)
 
 
-async def broadcast_promo_alert(message):
+async def broadcast_promo_alert(message, code=None):
     try:
         chats = await get_enabled_group_chats()
+        if code:
+            await enqueue_promo_alert_deliveries(code, chats)
+            pending_chats = await get_pending_promo_alert_deliveries(code)
+        else:
+            pending_chats = chats
     except Exception:
-        log.exception("Could not load groups for promo-code alert")
+        log.exception("Could not prepare promo-code alert deliveries")
         return
-    for chat_id in chats:
+
+    for chat_id in pending_chats:
         try:
             await send(chat_id, message)
-        except Exception:
+        except Exception as exc:
+            if code:
+                try:
+                    await mark_promo_alert_delivery_failed(code, chat_id, exc)
+                except Exception:
+                    log.exception("Could not record promo alert delivery failure")
             log.exception("Could not send promo-code alert to chat %s", chat_id)
+        else:
+            if code:
+                await mark_promo_alert_delivery_sent(code, chat_id)
+
+    if code:
+        await finalize_promo_alert_if_delivered(code)
 
 
 async def is_admin(message):

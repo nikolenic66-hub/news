@@ -15,6 +15,11 @@ async def init_db():
   CREATE TABLE IF NOT EXISTS intel_items(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,item_key TEXT NOT NULL UNIQUE,title TEXT NOT NULL,summary TEXT NOT NULL DEFAULT '',url TEXT NOT NULL,source TEXT NOT NULL,published_at TEXT NOT NULL DEFAULT '',fetched_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
   CREATE INDEX IF NOT EXISTS idx_intel_fetched_at ON intel_items(fetched_at);
   CREATE TABLE IF NOT EXISTS promo_codes(code TEXT PRIMARY KEY,reward TEXT NOT NULL DEFAULT '',source TEXT NOT NULL,source_url TEXT NOT NULL,first_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  CREATE TABLE IF NOT EXISTS promo_alerts(code TEXT PRIMARY KEY,alert_text TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,sent_at DATETIME);
+  CREATE TABLE IF NOT EXISTS promo_alert_deliveries(code TEXT NOT NULL,chat_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,last_error TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,sent_at DATETIME,PRIMARY KEY(code,chat_id));
+  CREATE TABLE IF NOT EXISTS player_card_search_cache(cache_key TEXT PRIMARY KEY,context TEXT NOT NULL,fetched_at REAL NOT NULL);
+  CREATE TABLE IF NOT EXISTS player_cards(card_url TEXT PRIMARY KEY,player_name TEXT NOT NULL,ovr INTEGER NOT NULL,position TEXT NOT NULL,card_json TEXT NOT NULL,detail_json TEXT NOT NULL,fetched_at REAL NOT NULL);
+  CREATE INDEX IF NOT EXISTS idx_player_cards_name_ovr ON player_cards(player_name,ovr,fetched_at);
   CREATE TABLE IF NOT EXISTS user_activity(chat_id INTEGER NOT NULL,user_id INTEGER NOT NULL,message_count INTEGER NOT NULL DEFAULT 0,last_seen DATETIME,display_name TEXT,username TEXT,PRIMARY KEY(chat_id,user_id));
   CREATE TABLE IF NOT EXISTS app_migrations(version INTEGER PRIMARY KEY);
   """)
@@ -81,17 +86,55 @@ async def save_intel_item(kind,item_key,title,summary,url,source,published_at=''
   await db.commit()
   return cur.rowcount == 1
 
-async def save_promo_code(code,source,source_url,reward=''):
+async def save_promo_code(code,source,source_url,reward='',alert_text=''):
  code=(code or '').strip().upper()
  if not code:return False
  async with aiosqlite.connect(DB_PATH, timeout=30) as db:
   await db.execute('PRAGMA busy_timeout=30000')
   cur=await db.execute('INSERT OR IGNORE INTO promo_codes(code,reward,source,source_url) VALUES(?,?,?,?)',(code,(reward or '')[:300],source[:100],source_url[:1000]))
   inserted=cur.rowcount == 1
-  if not inserted:
+  if inserted:
+   fallback=f"Возможный новый промокод FC Mobile: {code}. Источник: {source_url}"
+   await db.execute('INSERT OR IGNORE INTO promo_alerts(code,alert_text) VALUES(?,?)',(code,(alert_text or fallback)[:3500]))
+  else:
    await db.execute('UPDATE promo_codes SET last_seen=CURRENT_TIMESTAMP WHERE code=?',(code,))
   await db.commit()
   return inserted
+
+async def get_pending_promo_alerts(limit=20):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  cur=await db.execute("SELECT code,alert_text FROM promo_alerts WHERE status='pending' ORDER BY created_at LIMIT ?",(max(1,min(100,int(limit))),))
+  return await cur.fetchall()
+
+async def enqueue_promo_alert_deliveries(code,chat_ids):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  await db.execute('PRAGMA busy_timeout=30000')
+  for chat_id in set(chat_ids or []):
+   await db.execute("INSERT OR IGNORE INTO promo_alert_deliveries(code,chat_id) VALUES(?,?)",(code,int(chat_id)))
+  await db.commit()
+
+async def get_pending_promo_alert_deliveries(code):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  cur=await db.execute("SELECT chat_id FROM promo_alert_deliveries WHERE code=? AND status='pending' ORDER BY created_at",(code,))
+  return [row[0] for row in await cur.fetchall()]
+
+async def mark_promo_alert_delivery_sent(code,chat_id):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  await db.execute("UPDATE promo_alert_deliveries SET status='sent',sent_at=CURRENT_TIMESTAMP,last_error='' WHERE code=? AND chat_id=?",(code,chat_id))
+  await db.commit()
+
+async def mark_promo_alert_delivery_failed(code,chat_id,error):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  await db.execute("UPDATE promo_alert_deliveries SET attempts=attempts+1,last_error=? WHERE code=? AND chat_id=?",(str(error)[:500],code,chat_id))
+  await db.commit()
+
+async def finalize_promo_alert_if_delivered(code):
+ async with aiosqlite.connect(DB_PATH, timeout=30) as db:
+  total=await (await db.execute("SELECT COUNT(*) FROM promo_alert_deliveries WHERE code=?",(code,))).fetchone()
+  pending=await (await db.execute("SELECT COUNT(*) FROM promo_alert_deliveries WHERE code=? AND status='pending'",(code,))).fetchone()
+  if total[0] > 0 and pending[0] == 0:
+   await db.execute("UPDATE promo_alerts SET status='sent',sent_at=CURRENT_TIMESTAMP WHERE code=?",(code,))
+  await db.commit()
 
 async def get_recent_intel(limit=8):
  async with aiosqlite.connect(DB_PATH, timeout=30) as db:

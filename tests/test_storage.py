@@ -40,11 +40,49 @@ class PersistentActivityTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("tournaments", tables)
         self.assertNotIn("tournament_entries", tables)
         self.assertNotIn("tournament_missed", tables)
+        self.assertIn("promo_alerts", tables)
+        self.assertIn("promo_alert_deliveries", tables)
+        self.assertIn("player_card_search_cache", tables)
+        self.assertIn("player_cards", tables)
 
     async def test_clear_chat_resets_activity(self):
         await storage.add_message(-100, 7, "p", "Игрок", "user", "Привет")
         await storage.clear_chat(-100)
         self.assertEqual((await storage.get_user_stats(-100, 7))["messages"], 0)
+
+    async def test_promo_alert_outbox_retries_per_group_without_duplicate_delivery(self):
+        inserted = await storage.save_promo_code(
+            "WINTER2026", "Google News", "https://example.com/code",
+            alert_text="Новый промокод WINTER2026",
+        )
+        self.assertTrue(inserted)
+        self.assertEqual(
+            await storage.get_pending_promo_alerts(),
+            [("WINTER2026", "Новый промокод WINTER2026")],
+        )
+
+        await storage.enqueue_promo_alert_deliveries("WINTER2026", [-100, -200])
+        pending = await storage.get_pending_promo_alert_deliveries("WINTER2026")
+        self.assertEqual(set(pending), {-100, -200})
+
+        await storage.mark_promo_alert_delivery_sent("WINTER2026", -100)
+        await storage.finalize_promo_alert_if_delivered("WINTER2026")
+        self.assertEqual(
+            await storage.get_pending_promo_alert_deliveries("WINTER2026"),
+            [-200],
+        )
+        self.assertEqual(len(await storage.get_pending_promo_alerts()), 1)
+
+        await storage.mark_promo_alert_delivery_failed("WINTER2026", -200, "Telegram timeout")
+        await storage.mark_promo_alert_delivery_sent("WINTER2026", -200)
+        await storage.finalize_promo_alert_if_delivered("WINTER2026")
+        self.assertEqual(await storage.get_pending_promo_alerts(), [])
+        async with aiosqlite.connect(storage.DB_PATH) as db:
+            row = await (await db.execute(
+                "SELECT status,attempts,last_error FROM promo_alert_deliveries WHERE code=? AND chat_id=?",
+                ("WINTER2026", -200),
+            )).fetchone()
+        self.assertEqual(row, ("sent", 1, ""))
 
 
 if __name__ == "__main__":

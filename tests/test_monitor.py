@@ -23,6 +23,19 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
             ["COMINGHOME", "CHOOSEYOURSIDE"],
         )
 
+    def test_extracts_hyphenated_rivals_codes(self):
+        page = """
+        <h2>Active Codes</h2>
+        <div>9LGV-NVAG-FBVL-K7F7</div>
+        <div>DCJC-2PMF-NA42-CNQD</div>
+        <h2>Expired Codes</h2>
+        <div>OLD1-CODE-0000-0000</div>
+        """
+        self.assertEqual(
+            extract_active_codes(page),
+            ["9LGV-NVAG-FBVL-K7F7", "DCJC-2PMF-NA42-CNQD"],
+        )
+
     def test_does_not_guess_without_active_section(self):
         self.assertEqual(
             extract_active_codes("<p>New code: COMINGHOME</p>"),
@@ -129,6 +142,71 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn("СВЕЖИХ ПУБЛИКАЦИЙ НЕ НАЙДЕНО", context)
         self.assertIn("свежий факт сейчас подтвердить не удалось", context)
+    def test_promo_article_accepts_iso8601_publication_dates(self):
+        recent = datetime.now(timezone.utc) - timedelta(minutes=5)
+        for published in (recent.isoformat().replace("+00:00", "Z"), recent.replace(tzinfo=None).isoformat()):
+            with self.subTest(published=published):
+                self.assertEqual(_codes_from_recent_article({
+                    "title": "FC Mobile redeem code: ISO2026",
+                    "summary": "Redeem code ISO2026 for rewards",
+                    "published": published,
+                }), ["ISO2026"])
+
+    def test_article_parser_accepts_hyphenated_rivals_code(self):
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(hours=1))
+        self.assertEqual(_codes_from_recent_article({
+            "title": "New FC Mobile redeem code: 9LGV-NVAG-FBVL-K7F7",
+            "summary": "Rivals rewards",
+            "published": recent,
+        }), ["9LGV-NVAG-FBVL-K7F7"])
+
+    async def test_promo_scan_uses_bing_and_retries_saved_alerts(self):
+        from unittest.mock import AsyncMock, patch
+
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(minutes=5))
+        empty_feed = "<rss><channel/></rss>"
+        bing_feed = f"""<rss><channel><item>
+            <title>FC Mobile redeem codes: FRIDAYFRENZY</title>
+            <link>https://example.com/new-code</link>
+            <description>New gift code: FRIDAYFRENZY for rewards</description>
+            <pubDate>{recent}</pubDate>
+            <source url="https://example.com">Example</source>
+        </item></channel></rss>"""
+        alert = AsyncMock()
+        with patch.object(monitor, "_get_text", new=AsyncMock(side_effect=[empty_feed, bing_feed])) as fetch, \
+             patch.object(monitor, "save_promo_code", new=AsyncMock(return_value=True)) as save, \
+             patch.object(monitor, "get_pending_promo_alerts", new=AsyncMock(return_value=[("FRIDAYFRENZY", "alert text")])):
+            count = await monitor.check_promo_codes_once(object(), alert)
+
+        self.assertEqual(count, 1)
+        self.assertEqual(fetch.await_count, 2)
+        self.assertEqual(save.await_count, 1)
+        self.assertIn("Bing News promo-code search", save.await_args.args[1])
+        alert.assert_awaited_once_with("alert text", code="FRIDAYFRENZY")
+
+    async def test_promo_scan_rejects_restricted_publishers(self):
+        from unittest.mock import AsyncMock, patch
+
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(minutes=5))
+        restricted_feed = f"""<rss><channel><item>
+            <title>FC Mobile redeem code: RESTRICTEDCODE</title>
+            <link>https://fcmhub.com/codes</link>
+            <description>New redeem code: RESTRICTEDCODE</description>
+            <pubDate>{recent}</pubDate>
+            <source url="https://fcmhub.com/codes">FCMHub</source>
+        </item></channel></rss>"""
+        alert = AsyncMock()
+        with patch.object(monitor, "_get_text", new=AsyncMock(return_value=restricted_feed)), \
+             patch.object(monitor, "save_promo_code", new=AsyncMock()) as save, \
+             patch.object(monitor, "get_pending_promo_alerts", new=AsyncMock(return_value=[])):
+            count = await monitor.check_promo_codes_once(object(), alert)
+        self.assertEqual(count, 0)
+        save.assert_not_awaited()
+        alert.assert_not_awaited()
+
+    def test_promo_scan_interval_is_ten_minutes(self):
+        self.assertEqual(monitor.PROMO_CHECK_SECONDS, 600)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,8 +12,10 @@ class ProviderError(RuntimeError):
 
 # Serialize Groq calls to avoid overlapping bursts from chat replies and memory refreshes.
 _AI_SEMAPHORE = asyncio.Semaphore(1)
-_MAX_TEXT_OUTPUT_TOKENS = 360
-_MAX_VISION_OUTPUT_TOKENS = 650
+_MAX_TEXT_OUTPUT_TOKENS = 700
+_MAX_VISION_OUTPUT_TOKENS = 900
+_MAX_AUX_CONTEXT_CHARS = 6000
+_MAX_RECENT_MESSAGES = 10
 
 
 def _bounded_messages(messages):
@@ -33,17 +35,17 @@ def _bounded_messages(messages):
     kept_systems = []
     if systems:
         kept_systems.append({"role": "system", "content": systems[0]["content"][:14000]})
-    budget = 2200
+    budget = _MAX_AUX_CONTEXT_CHARS
     for item in reversed(systems[1:]):
         if budget <= 0:
             break
-        content = item["content"][:min(900, budget)]
+        content = item["content"][:min(1800, budget)]
         if content:
             kept_systems.insert(1, {"role": "system", "content": content})
             budget -= len(content)
 
     bounded_conversation = []
-    recent = conversation[-5:]
+    recent = conversation[-_MAX_RECENT_MESSAGES:]
     for item in recent:
         content = item["content"]
         if isinstance(content, str):
@@ -52,7 +54,7 @@ def _bounded_messages(messages):
             if len(recent) <= 2 and len(content) > 5200:
                 content = content[:1800] + "\\n[контекст сокращён]\\n" + content[-3400:]
             else:
-                cap = 650 if item is recent[-1] else 450
+                cap = 1200 if item is recent[-1] else 900
                 content = content[:cap]
         elif isinstance(content, list):
             # Preserve image parts; only trim their associated text content.

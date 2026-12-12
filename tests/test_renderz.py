@@ -1,4 +1,12 @@
+import os
+import tempfile
+import time
 import unittest
+
+import aiosqlite
+from app import renderz
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 
 from app.renderz import (
     _detail_fields,
@@ -123,11 +131,96 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("PAC", result)
         self.assertNotIn("цена", result.casefold())
 
+    async def test_persistent_player_cache_survives_restart_window_and_expires(self):
+        with tempfile.TemporaryDirectory() as directory:
+            old_path = renderz.DB_PATH
+            renderz.DB_PATH = os.path.join(directory, "players.sqlite3")
+            try:
+                async with aiosqlite.connect(renderz.DB_PATH) as db:
+                    await db.execute(
+                        "CREATE TABLE player_card_search_cache("
+                        "cache_key TEXT PRIMARY KEY,context TEXT NOT NULL,fetched_at REAL NOT NULL)"
+                    )
+                    await db.commit()
+
+                context = "ПРОВЕРЕННЫЕ ДАННЫЕ КАРТОЧЕК RENDERZ — Messi 115 OVR"
+                await renderz._save_persistent_cache("messi", context)
+                self.assertEqual(await renderz._load_persistent_cache("messi"), context)
+
+                async with aiosqlite.connect(renderz.DB_PATH) as db:
+                    await db.execute(
+                        "UPDATE player_card_search_cache SET fetched_at=? WHERE cache_key=?",
+                        (time.time() - renderz.CACHE_TTL - 1, "messi"),
+                    )
+                    await db.commit()
+                self.assertIsNone(await renderz._load_persistent_cache("messi"))
+            finally:
+                renderz.DB_PATH = old_path
+
+    async def test_structured_player_card_cache_matches_name_and_exact_ovr(self):
+        with tempfile.TemporaryDirectory() as directory:
+            old_path = renderz.DB_PATH
+            renderz.DB_PATH = os.path.join(directory, "cards.sqlite3")
+            try:
+                async with aiosqlite.connect(renderz.DB_PATH) as db:
+                    await db.execute(
+                        "CREATE TABLE player_cards("
+                        "card_url TEXT PRIMARY KEY,player_name TEXT NOT NULL,ovr INTEGER NOT NULL,"
+                        "position TEXT NOT NULL,card_json TEXT NOT NULL,detail_json TEXT NOT NULL,"
+                        "fetched_at REAL NOT NULL)"
+                    )
+                    await db.commit()
+
+                card = {
+                    "url": "https://renderz.app/player/1-messi",
+                    "label": "115 ST Lionel Messi 150 PAC",
+                    "ovr": 115,
+                    "position": "ST",
+                    "PAC": 150,
+                }
+                detail = {"name": "Lionel Messi", "program": "Icons"}
+                await renderz._save_player_card(card, detail)
+
+                matches = await renderz._load_cached_cards("Messi 115")
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(matches[0]["card"]["ovr"], 115)
+                self.assertEqual(matches[0]["detail"]["program"], "Icons")
+                self.assertEqual(await renderz._load_cached_cards("Messi 117"), [])
+                self.assertEqual(await renderz._load_cached_cards("Ronaldo"), [])
+            finally:
+                renderz.DB_PATH = old_path
+
+    async def test_secondary_search_excludes_stale_undated_and_future_publications(self):
+        from unittest.mock import AsyncMock
+
+        now = datetime.now(timezone.utc)
+        recent = format_datetime(now - timedelta(hours=2))
+        stale = format_datetime(now - timedelta(days=10))
+        future = format_datetime(now + timedelta(hours=3))
+        response = AsyncMock()
+        response.text = f"""<rss><channel>
+        <item><title>Fresh card news</title><link>https://example.com/fresh</link><description>Fresh</description><pubDate>{recent}</pubDate></item>
+        <item><title>Old card news</title><link>https://example.com/stale</link><description>Old</description><pubDate>{stale}</pubDate></item>
+        <item><title>Undated card news</title><link>https://example.com/undated</link><description>Unknown date</description></item>
+        <item><title>Future card news</title><link>https://example.com/future</link><description>Future</description><pubDate>{future}</pubDate></item>
+        </channel></rss>"""
+        response.raise_for_status = lambda: None
+        client = AsyncMock()
+        client.get = AsyncMock(return_value=response)
+
+        result = await secondary_player_search("OVR Messi card", client)
+        self.assertIn("https://example.com/fresh", result)
+        self.assertNotIn("https://example.com/stale", result)
+        self.assertNotIn("https://example.com/undated", result)
+        self.assertNotIn("https://example.com/future", result)
+        self.assertFalse(is_verified_player_context(result))
+
     async def test_secondary_search_returns_publication_links_without_verified_stats(self):
         from unittest.mock import AsyncMock
 
         response = AsyncMock()
-        response.text = """<rss><channel><item><title>FC Mobile player card update</title><link>https://example.com/card-news</link><description>Discussion of cards</description><pubDate>Tue, 24 Nov 2026 10:00:00 GMT</pubDate></item></channel></rss>"""
+        recent = format_datetime(datetime.now(timezone.utc) - timedelta(hours=2))
+        response.text = f"""<rss><channel><item><title>FC Mobile player card update</title><link>https://example.com/card-news</link><description>Discussion of cards</description><pubDate>{recent}</pubDate></item></channel></rss>"""
         response.raise_for_status = lambda: None
         client = AsyncMock()
         client.get = AsyncMock(return_value=response)
