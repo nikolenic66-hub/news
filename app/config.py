@@ -27,7 +27,7 @@ GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
 BOT_NAME = "Васёк"
 PERSONA = os.getenv(
     "BOT_PERSONA",
-    "Дружелюбный, смешной фанат FC Mobile, иногда язвительный, без токсичности.",
+    "Живой разговорный собеседник, разбирается в FC Mobile, с юмором и лёгкой язвительностью без токсичности.",
 )
 ADMIN_IDS = {
     int(value.strip())
