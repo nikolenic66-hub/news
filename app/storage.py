@@ -18,6 +18,8 @@ async def init_db():
   CREATE TABLE IF NOT EXISTS promo_alerts(code TEXT PRIMARY KEY,alert_text TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,sent_at DATETIME);
   CREATE TABLE IF NOT EXISTS promo_alert_deliveries(code TEXT NOT NULL,chat_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,last_error TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,sent_at DATETIME,PRIMARY KEY(code,chat_id));
   CREATE TABLE IF NOT EXISTS player_card_search_cache(cache_key TEXT PRIMARY KEY,context TEXT NOT NULL,fetched_at REAL NOT NULL);
+  CREATE TABLE IF NOT EXISTS player_cards(card_url TEXT PRIMARY KEY,player_name TEXT NOT NULL,ovr INTEGER NOT NULL,position TEXT NOT NULL,card_json TEXT NOT NULL,detail_json TEXT NOT NULL,fetched_at REAL NOT NULL);
+  CREATE INDEX IF NOT EXISTS idx_player_cards_name_ovr ON player_cards(player_name,ovr,fetched_at);
   CREATE TABLE IF NOT EXISTS user_activity(chat_id INTEGER NOT NULL,user_id INTEGER NOT NULL,message_count INTEGER NOT NULL DEFAULT 0,last_seen DATETIME,display_name TEXT,username TEXT,PRIMARY KEY(chat_id,user_id));
   CREATE TABLE IF NOT EXISTS app_migrations(version INTEGER PRIMARY KEY);
   """)
