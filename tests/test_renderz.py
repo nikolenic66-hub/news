@@ -1,4 +1,10 @@
+import os
+import tempfile
+import time
 import unittest
+
+import aiosqlite
+from app import renderz
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 
@@ -124,6 +130,32 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("124 OVR", result)
         self.assertNotIn("PAC", result)
         self.assertNotIn("цена", result.casefold())
+
+    async def test_persistent_player_cache_survives_restart_window_and_expires(self):
+        with tempfile.TemporaryDirectory() as directory:
+            old_path = renderz.DB_PATH
+            renderz.DB_PATH = os.path.join(directory, "players.sqlite3")
+            try:
+                async with aiosqlite.connect(renderz.DB_PATH) as db:
+                    await db.execute(
+                        "CREATE TABLE player_card_search_cache("
+                        "cache_key TEXT PRIMARY KEY,context TEXT NOT NULL,fetched_at REAL NOT NULL)"
+                    )
+                    await db.commit()
+
+                context = "ПРОВЕРЕННЫЕ ДАННЫЕ КАРТОЧЕК RENDERZ — Messi 115 OVR"
+                await renderz._save_persistent_cache("messi", context)
+                self.assertEqual(await renderz._load_persistent_cache("messi"), context)
+
+                async with aiosqlite.connect(renderz.DB_PATH) as db:
+                    await db.execute(
+                        "UPDATE player_card_search_cache SET fetched_at=? WHERE cache_key=?",
+                        (time.time() - renderz.CACHE_TTL - 1, "messi"),
+                    )
+                    await db.commit()
+                self.assertIsNone(await renderz._load_persistent_cache("messi"))
+            finally:
+                renderz.DB_PATH = old_path
 
     async def test_secondary_search_excludes_stale_undated_and_future_publications(self):
         from unittest.mock import AsyncMock
