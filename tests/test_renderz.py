@@ -157,6 +157,39 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 renderz.DB_PATH = old_path
 
+    async def test_structured_player_card_cache_matches_name_and_exact_ovr(self):
+        with tempfile.TemporaryDirectory() as directory:
+            old_path = renderz.DB_PATH
+            renderz.DB_PATH = os.path.join(directory, "cards.sqlite3")
+            try:
+                async with aiosqlite.connect(renderz.DB_PATH) as db:
+                    await db.execute(
+                        "CREATE TABLE player_cards("
+                        "card_url TEXT PRIMARY KEY,player_name TEXT NOT NULL,ovr INTEGER NOT NULL,"
+                        "position TEXT NOT NULL,card_json TEXT NOT NULL,detail_json TEXT NOT NULL,"
+                        "fetched_at REAL NOT NULL)"
+                    )
+                    await db.commit()
+
+                card = {
+                    "url": "https://renderz.app/player/1-messi",
+                    "label": "115 ST Lionel Messi 150 PAC",
+                    "ovr": 115,
+                    "position": "ST",
+                    "PAC": 150,
+                }
+                detail = {"name": "Lionel Messi", "program": "Icons"}
+                await renderz._save_player_card(card, detail)
+
+                matches = await renderz._load_cached_cards("Messi 115")
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(matches[0]["card"]["ovr"], 115)
+                self.assertEqual(matches[0]["detail"]["program"], "Icons")
+                self.assertEqual(await renderz._load_cached_cards("Messi 117"), [])
+                self.assertEqual(await renderz._load_cached_cards("Ronaldo"), [])
+            finally:
+                renderz.DB_PATH = old_path
+
     async def test_secondary_search_excludes_stale_undated_and_future_publications(self):
         from unittest.mock import AsyncMock
 
