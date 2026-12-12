@@ -209,12 +209,14 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
             return cards.get(name, [])
         with patch.object(renderz, "player_context", new=AsyncMock(return_value="verified")), \
              patch.object(renderz, "_load_cached_cards", new=AsyncMock(side_effect=fake_cards)):
-            result = await compare_player_context("Compare Messi vs Ronaldo", object())
+            result = await compare_player_context("Compare Messi vs Ronaldo H2H", object())
         self.assertIn("115 OVR", result)
         self.assertIn("116 OVR", result)
         self.assertIn("PAC: 140 против 145", result)
         self.assertNotIn("DEF:", result)
         self.assertIn("разница", result)
+        self.assertIn("режим H2H", result)
+        self.assertIn("Ориентировочная оценка", result)
 
     async def test_secondary_search_excludes_stale_undated_and_future_publications(self):
         from unittest.mock import AsyncMock
