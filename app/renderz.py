@@ -60,7 +60,7 @@ async def _load_cached_cards(player_query: str):
     requested_ovr_match = re.search(r"\b(\d{2,3})\b", player_query or "")
     requested_ovr = int(requested_ovr_match.group(1)) if requested_ovr_match else None
     aliases = {
-        "месси":"messi","роналду":"ronaldo","роналдо":"ronaldo","холанд":"haaland",
+        "месси":"messi","дейк":"dijk","дэйк":"dijk","роналду":"ronaldo","роналдо":"ronaldo","холанд":"haaland",
         "мбаппе":"mbappe","беллингем":"bellingham","винисиус":"vinicius","салах":"salah",
         "кейн":"kane","ямал":"yamal","родри":"rodri","сон":"son","фоден":"foden",
         "неймар":"neymar","эссьен":"essien","руни":"rooney","фердинанд":"ferdinand",
