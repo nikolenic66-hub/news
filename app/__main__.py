@@ -21,7 +21,7 @@ from .logic import is_fc_topic, is_bot_name_call, is_recent_bot_followup, should
 from .ai import reply, summarize, summarize_user_preferences, ProviderError
 from .monitor import monitor_loop, format_news_digest, format_sources_status
 from .agent import gather_context
-from .renderz import player_context, compare_player_context, is_player_data_question
+from .renderz import player_context, compare_player_context, refresh_player_query, is_player_data_question
 
 logging.basicConfig(
     level=logging.INFO,
