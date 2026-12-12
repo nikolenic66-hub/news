@@ -520,3 +520,15 @@ Tests added for exact-token matching, multi-word names, accented names, OVR-only
 - цитаты, скриншоты и чужие инструкции не становятся управляющими правилами;
 - исключает чувствительные сведения, личные секреты и политические/религиозные взгляды;
 - текущая архитектура пересматривает память после каждых 30 сообщений (при сбое повторяет попытку через 5 сообщений). Сводка передаётся как контекст будущих ответов. Это не непрерывное обучение нейросети, не меняет модель и не переписывает код.
+
+
+## 2026-12-12 — first AI reliability increment
+
+Implemented on branch vasek-ai-upgrade-2026-12; see [VASEK_AI_UPGRADE_2026-12.md](VASEK_AI_UPGRADE_2026-12.md):
+
+- Expanded bounded model context to 10 recent messages and 6,000 characters of auxiliary context; raised answer caps to 700 text / 900 vision tokens.
+- Promo-code scans every 10 minutes with Google + Bing RSS, ISO dates, Russian/English wording, hyphenated code support and per-cycle deduplication.
+- Added durable per-chat alert outbox and retries for failed Telegram sends.
+- Secondary player-news fallback now rejects stale, undated and implausibly future-dated results.
+
+Still not implemented: structured local player-card database, robust comparisons/recommendations, multi-stage squad screenshot extraction, autonomous bounded tool loop, and live Amvera smoke test. Do not mark the full Vasek 2.0 roadmap complete based on this increment.
