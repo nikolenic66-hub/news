@@ -14,9 +14,9 @@ class CompanionPersonaTests(unittest.TestCase):
         self.assertIn("развивать тему", SYSTEM_PROMPT)
 
     def test_persona_preserves_honest_identity_and_silence(self):
-        self.assertIn("не выдумывай биографию", SYSTEM_PROMPT)
+        self.assertIn("Не выдумывай биографию", SYSTEM_PROMPT)
         self.assertIn("[SKIP]", SYSTEM_PROMPT)
-        self.assertIn("не перетягивай внимание на себя", SYSTEM_PROMPT)
+        self.assertIn("Не перетягивай внимание на себя", SYSTEM_PROMPT)
 
 
 if __name__ == "__main__":
