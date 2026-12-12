@@ -23,6 +23,19 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
             ["COMINGHOME", "CHOOSEYOURSIDE"],
         )
 
+    def test_extracts_hyphenated_rivals_codes(self):
+        page = """
+        <h2>Active Codes</h2>
+        <div>9LGV-NVAG-FBVL-K7F7</div>
+        <div>DCJC-2PMF-NA42-CNQD</div>
+        <h2>Expired Codes</h2>
+        <div>OLD1-CODE-0000-0000</div>
+        """
+        self.assertEqual(
+            extract_active_codes(page),
+            ["9LGV-NVAG-FBVL-K7F7", "DCJC-2PMF-NA42-CNQD"],
+        )
+
     def test_does_not_guess_without_active_section(self):
         self.assertEqual(
             extract_active_codes("<p>New code: COMINGHOME</p>"),
