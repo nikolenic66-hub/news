@@ -415,7 +415,7 @@ async def compare_player_context(message: str, client) -> str:
     query = _extract_search_query(message)
     names = [
         part.strip() for part in re.split(
-            r"(?i)\\b(?:и|или|vs|versus|против|and|or)\\b", query
+            r"(?i)\b(?:и|или|vs|versus|против|and|or)\b", query
         ) if _search_tokens(part)
     ]
     if len(names) != 2:
@@ -458,7 +458,7 @@ async def compare_player_context(message: str, client) -> str:
         if va or vb:
             lines.append(f"{label}: {va or 'не указано'} / {vb or 'не указано'}")
     lines.append("Числа не определяют автоматически, кто лучше: для рекомендации нужны режим, позиция в схеме и стиль игры.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def is_verified_player_context(context: str) -> bool:
