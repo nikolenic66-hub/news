@@ -19,7 +19,9 @@ class LogicTests(unittest.TestCase):
   self.assertTrue(should_spontaneously_reply("Кто вчера смотрел новый фильм?",.2,.1,180))
   self.assertFalse(should_spontaneously_reply("Кто вчера смотрел новый фильм?",.2,.1,20))
   self.assertFalse(should_spontaneously_reply("Кто вчера смотрел новый фильм?",0,.1,180))
-
+  self.assertFalse(should_spontaneously_reply("Кто вчера смотрел новый фильм?",.5,.1,180,reply_to_human=True))
+  self.assertFalse(should_spontaneously_reply("Кто вчера смотрел новый фильм?",.5,.1,180,previous_role="assistant"))
+ def test_direct_mentions(self):
   self.assertTrue(is_direct_message("привет @FCMate_bot","FCMate_bot",False))
   self.assertTrue(is_direct_message("ответ","FCMate_bot",True))
   self.assertFalse(is_direct_message("просто чат","FCMate_bot",False))
