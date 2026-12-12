@@ -581,14 +581,14 @@ async def player_context(message: str, client) -> str:
         "ямал": "Yamal", "родри": "Rodri", "сон": "Son", "фоден": "Foden",
         "неймар": "Neymar", "неймара": "Neymar", "эссьен": "Essien",
         "руни": "Rooney", "фердинанд": "Ferdinand",
-        "ван": "van", "дэйк": "Dijk", "де": "de", "брюйне": "Bruyne",
+        "ван": "van", "дэйк": "Dijk", "дейк": "Dijk", "де": "de", "брюйне": "Bruyne",
         "кварацхелия": "Kvaratskhelia", "кварацхелии": "Kvaratskhelia",
         "лэмпард": "Lampard", "джеррард": "Gerrard", "зидан": "Zidane",
         "кака": "Kaka", "лам": "Lahm", "рибери": "Ribery",
     }
     raw_queries = [
         part.strip() for part in re.split(r"(?i)\b(?:и|или|vs|versus|против|and|or)\b", query)
-        if _search_tokens(part)
+        if _search_tokens(" ".join(_transliterate_name_token(token) for token in part.split()))
     ]
     search_queries = []
     for raw_query in raw_queries:
@@ -619,37 +619,57 @@ async def player_context(message: str, client) -> str:
     # The search parameter is a normal page URL; results are accepted only when
     # the returned visible card labels actually match the requested words.
     errors = []
-    cards_by_url = {}
-    details_by_url = {}
     successful_fetch = False
-    found_query_count = 0
+    matched_by_query = {player_query: [] for player_query in search_queries}
+    details_by_url = {}
+
+    # Reuse cached cards first; missing names share the same bounded list-page fetches.
     for player_query in search_queries:
         cached_cards = await _load_cached_cards(player_query)
         if cached_cards:
-            found_query_count += 1
-            for cached in cached_cards:
-                card = cached["card"]
-                cards_by_url.setdefault(card["url"], card)
-                details_by_url[card["url"]] = cached["detail"]
-            continue
-        matched = []
-        for page_number in range(1, MAX_SEARCH_PAGES + 1):
-            url = PLAYERS_URL if page_number == 1 else f"{PLAYERS_URL}?page={page_number}"
-            try:
-                page = await _get_page(client, url)
-                successful_fetch = True
-                matched = _player_links(page, player_query)
-                # Continue through the bounded public pagination so alternate card versions are not missed.
-            except Exception as exc:
-                errors.append(type(exc).__name__)
-                # A page failure should not trigger a burst of requests.
+            matched_by_query[player_query].extend(item["card"] for item in cached_cards)
+            for item in cached_cards:
+                details_by_url[item["card"]["url"]] = item["detail"]
+
+    pending_queries = [
+        player_query for player_query in search_queries
+        if not matched_by_query[player_query]
+    ]
+    for page_number in range(1, MAX_SEARCH_PAGES + 1):
+        if not pending_queries:
+            break
+        url = PLAYERS_URL if page_number == 1 else f"{PLAYERS_URL}?page={page_number}"
+        try:
+            page = await _get_page(client, url)
+            successful_fetch = True
+        except Exception as exc:
+            errors.append(type(exc).__name__)
+            # A page failure should not trigger a burst of requests.
+            break
+        for player_query in pending_queries:
+            existing_urls = {card["url"] for card in matched_by_query[player_query]}
+            for card in _player_links(page, player_query):
+                if card["url"] not in existing_urls:
+                    matched_by_query[player_query].append(card)
+                    existing_urls.add(card["url"])
+        if len(search_queries) > 1 and all(matched_by_query.values()):
+            break
+        if all(len(matched_by_query[player_query]) >= MAX_RESULTS for player_query in pending_queries):
+            break
+
+    found_query_count = sum(bool(matched_by_query[player_query]) for player_query in search_queries)
+    cards_by_url = {}
+    # Reserve one result for every requested player before filling remaining slots.
+    for player_query in search_queries:
+        if matched_by_query[player_query]:
+            card = matched_by_query[player_query][0]
+            cards_by_url.setdefault(card["url"], card)
+    for player_query in search_queries:
+        for card in matched_by_query[player_query][1:]:
+            if len(cards_by_url) >= MAX_RESULTS:
                 break
-        if matched:
-            found_query_count += 1
-        for card in matched:
             cards_by_url.setdefault(card["url"], card)
     cards = list(cards_by_url.values())[:MAX_RESULTS]
-
     if not cards:
         if successful_fetch:
             log.info("RenderZ pages loaded but no matching public card was parsed for query=%r", query)
