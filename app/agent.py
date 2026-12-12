@@ -16,7 +16,7 @@ from .renderz import (
 
 MAX_TOOL_CALLS = 3
 _GAME_QUERY = re.compile(
-    r"fc\\s*mobile|фк\\s*мобайл|промокод|\\bкод\\b|карточк|овр|состав|"
+    r"fc\s*mobile|фк\s*мобайл|промокод|\bкод\b|карточк|овр|состав|"
     r"событи|обновлени|патч|тактик|мета|игрок|награ|магазин|обмен|"
     r"что сейчас|сегодня|последн|свеже|актуальн",
     re.IGNORECASE,
@@ -69,7 +69,7 @@ async def gather_context(query: str, client):
         + ". Не выдавай вторичные публикации за карточные характеристики."
     )
     return {
-        "context": (trace + "\\n\\n" + "\\n\\n".join(blocks))[:12000],
+        "context": (trace + "\n\n" + "\n\n".join(blocks))[:12000],
         "tools_used": tools_used,
         "verified_player_data": verified_player_data,
     }
