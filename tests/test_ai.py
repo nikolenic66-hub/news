@@ -7,6 +7,20 @@ os.environ.setdefault("DB_PATH", ":memory:")
 from app import ai
 
 
+class GroupMemorySummaryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_group_memory_can_retain_shared_non_game_context(self):
+        with patch.object(ai, "_completion", new=AsyncMock(return_value="Группа обсуждает кино и совместную поездку.")) as completion:
+            result = await ai.summarize("", [
+                {"role": "user", "content": "Иван: В субботу давайте вместе сходим в кино."},
+                {"role": "user", "content": "Пётр: Отлично, давно собирались."},
+            ])
+        self.assertIn("кино", result)
+        prompt = completion.await_args.args[0][-1]["content"]
+        self.assertIn("общего Telegram-группового чата", prompt)
+        self.assertIn("совместные планы и договорённости", prompt)
+        self.assertIn("Не сохраняй адреса", prompt)
+
+
 class VisionPromptTests(unittest.IsolatedAsyncioTestCase):
     async def test_image_is_attached_to_latest_user_message(self):
         messages = [
