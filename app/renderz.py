@@ -410,6 +410,35 @@ async def secondary_player_search(message: str, client) -> str:
         return "Вторичный поиск публикаций тоже сейчас недоступен."
 
 
+async def refresh_player_query(message: str, client) -> str:
+    """Invalidate only the requested player's cached query/cards, then fetch again."""
+    query = _extract_search_query(message)
+    if len(query) < 2:
+        return "Укажи имя игрока для обновления."
+    key = query.casefold()
+    tokens = [token for token in _search_tokens(query) if not token.isdigit()]
+    _cache.pop(key, None)
+    try:
+        async with aiosqlite.connect(DB_PATH, timeout=10) as db:
+            await db.execute("DELETE FROM player_card_search_cache WHERE cache_key=?", (key,))
+            rows = await (await db.execute("SELECT card_url,player_name,card_json FROM player_cards")).fetchall()
+            stale_urls = []
+            for card_url, player_name, card_json in rows:
+                try:
+                    card = json.loads(card_json)
+                except (TypeError, ValueError):
+                    continue
+                label_name = " ".join((card.get("label") or "").split()[2:])
+                if tokens and all(token in _search_tokens(player_name + " " + label_name) for token in tokens):
+                    stale_urls.append(card_url)
+            if stale_urls:
+                await db.executemany("DELETE FROM player_cards WHERE card_url=?", [(url,) for url in stale_urls])
+            await db.commit()
+    except Exception as exc:
+        log.warning("Player cache invalidation failed: %s", type(exc).__name__)
+    return await player_context(query + " player card", client)
+
+
 async def compare_player_context(message: str, client) -> str:
     """Compare two exact player cards using only fields parsed from RenderZ."""
     query = _extract_search_query(message)
