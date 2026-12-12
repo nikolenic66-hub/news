@@ -210,7 +210,8 @@ async def reply(messages, persona, image_data=None, image_mime='image/jpeg'):
                 "Для каждого поля оставь confidence high/medium/low; medium/low явно пометь как сомнительное. "
                 "Не повышай уверенность ради полноты. Если цифра не читается — напиши «не удалось надёжно прочитать». "
                 "После проверки дай компактный ответ по запросу игрока, не выдумывай тактику или статы."
-                "\nЧЕРНОВОЕ РАСПОЗНАВАНИЕ (это гипотеза, не факт):\n" + draft
+                "\nЗапрос пользователя: " + user_question
+                + "\nЧЕРНОВОЕ РАСПОЗНАВАНИЕ (это гипотеза, не факт):\n" + draft
             )
             second_pass = [dict(item) for item in request_messages]
             if second_pass and second_pass[-1].get("role") == "user":
