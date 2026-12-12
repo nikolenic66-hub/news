@@ -12,14 +12,16 @@ from .storage import (
     init_db, add_message, history, get_memory, save_memory, get_settings,
     set_setting, user_count, clear_chat, get_enabled_group_chats,
     get_user_stats, get_top_users, get_recent_intel,
+    get_user_memory, save_user_memory, clear_user_memory, user_history,
     enqueue_promo_alert_deliveries, get_pending_promo_alert_deliveries,
     mark_promo_alert_delivery_sent, mark_promo_alert_delivery_failed,
     finalize_promo_alert_if_delivered,
 )
 from .logic import is_fc_topic, is_bot_name_call, is_recent_bot_followup, should_spontaneously_reply
-from .ai import reply, summarize, ProviderError
-from .monitor import monitor_loop, build_intel_context, format_news_digest, format_sources_status
-from .renderz import player_context, secondary_player_search, is_player_data_question, is_verified_player_context
+from .ai import reply, summarize, summarize_user_preferences, ProviderError
+from .monitor import monitor_loop, format_news_digest, format_sources_status
+from .agent import gather_context
+from .renderz import player_context, compare_player_context, is_player_data_question
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,6 +40,8 @@ last_spontaneous = {}
 last_direct = {}
 last_bot_reply = {}
 summary_counter = {}
+user_summary_counter = {}
+last_refresh = {}
 MEMORY_SUMMARY_INTERVAL = 30
 MEMORY_SUMMARY_RETRY_AFTER = 5
 
