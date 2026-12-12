@@ -44,6 +44,7 @@ class PersistentActivityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("promo_alert_deliveries", tables)
         self.assertIn("player_card_search_cache", tables)
         self.assertIn("player_cards", tables)
+        self.assertIn("user_memory", tables)
 
     async def test_private_user_memory_is_isolated_and_cleared(self):
         await storage.save_user_memory(-100, 11, "Предпочитает H2H и быстрые ответы")
