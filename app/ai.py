@@ -256,6 +256,7 @@ async def summarize_user_preferences(memory, messages):
         value = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[контакт скрыт]", value, flags=re.I)
         value = re.sub(r"https?://\S+", "[ссылка скрыта]", value)
         value = re.sub(r"\b\+?\d[\d ()-]{7,}\d\b", "[номер скрыт]", value)
+        value = re.sub(r"\\b\\d{6,}\\b", "[длинный код/номер скрыт]", value)
         excerpts.append(value[:350])
     if not excerpts:
         return memory or ""
