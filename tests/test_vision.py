@@ -1,6 +1,9 @@
 import base64
+import os
 import io
 import unittest
+
+os.environ.setdefault("DB_PATH", ":memory:")
 from unittest.mock import AsyncMock, patch
 
 from PIL import Image
