@@ -59,7 +59,15 @@ async def _load_cached_cards(player_query: str):
     """Return fresh, previously parsed cards matching every requested name token."""
     requested_ovr_match = re.search(r"\b(\d{2,3})\b", player_query or "")
     requested_ovr = int(requested_ovr_match.group(1)) if requested_ovr_match else None
-    query_tokens = [token for token in _search_tokens(player_query) if not token.isdigit()]
+    aliases = {
+        "месси":"messi","роналду":"ronaldo","роналдо":"ronaldo","холанд":"haaland",
+        "мбаппе":"mbappe","беллингем":"bellingham","винисиус":"vinicius","салах":"salah",
+        "кейн":"kane","ямал":"yamal","родри":"rodri","сон":"son","фоден":"foden",
+        "неймар":"neymar","эссьен":"essien","руни":"rooney","фердинанд":"ferdinand",
+        "зидан":"zidane","кака":"kaka","рибери":"ribery",
+    }
+    normalized_query = " ".join(aliases.get(token.casefold(), _transliterate_name_token(token)) for token in (player_query or "").split())
+    query_tokens = [token for token in _search_tokens(normalized_query) if not token.isdigit()]
     if not query_tokens:
         return []
     try:
@@ -205,7 +213,7 @@ def _player_links(source: str, query: str) -> list[dict]:
     parser = _parse_html(source)
     requested_ovr_match = re.search(r"\b(\d{2,3})\b", query)
     requested_ovr = int(requested_ovr_match.group(1)) if requested_ovr_match else None
-    query_tokens = [token for token in _search_tokens(query) if not token.isdigit()]
+    query_tokens = [token for token in _search_tokens(_transliterate_name_token(query)) if not token.isdigit()]
     # Require the complete player name, not a coincidental substring match.
     if not query_tokens:
         return []
