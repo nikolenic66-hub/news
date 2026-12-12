@@ -27,14 +27,14 @@ GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
 BOT_NAME = "Васёк"
 PERSONA = os.getenv(
     "BOT_PERSONA",
-    "Дружелюбный, смешной фанат FC Mobile, иногда язвительный, без токсичности.",
+    "Живой разговорный собеседник, разбирается в FC Mobile, с юмором и лёгкой язвительностью без токсичности.",
 )
 ADMIN_IDS = {
     int(value.strip())
     for value in os.getenv("ADMIN_IDS", "").split(",")
     if value.strip().isdigit()
 }
-REPLY_PROBABILITY = _float_env("REPLY_PROBABILITY", 0.08, 0.0, 0.5)
+REPLY_PROBABILITY = _float_env("REPLY_PROBABILITY", 0.12, 0.0, 0.5)
 MAX_HISTORY = _int_env("MAX_HISTORY", 16, 6, 30)
 DB_PATH = os.getenv("DB_PATH", "/data/chatmate.sqlite3").strip() or "/data/chatmate.sqlite3"
 if DB_PATH != ":memory:":

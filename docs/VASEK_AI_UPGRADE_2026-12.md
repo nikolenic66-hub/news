@@ -62,3 +62,16 @@ This document records the first increment only. The following items were still o
 6. Amvera deployment smoke test and confirmation that SQLite lives on persistent storage.
 
 No claim is made that this branch has been deployed to Amvera or that the production bot is already using these changes.
+
+
+## Stage 3 — full conversational companion (2026-12-12)
+
+- Reframed Vasek's identity as a group-chat companion whose FC Mobile expertise is a specialty, not a topic restriction.
+- Added explicit behavior for ordinary conversation: films, devices, everyday life, sport, plans, opinions, humor, disagreement, stories and follow-up questions.
+- Removed the FC Mobile-only gate for spontaneous group participation. Ambient turns now accept substantive messages on any topic, while rejecting short reactions, commands and link-only noise.
+- Kept a conservative 12% default participation chance, a 120-second group cooldown, and suppression of human-to-human reply chains / immediate consecutive bot replies. The model receives a dedicated ambient-participation instruction and may return [SKIP].
+- Expanded the bounded conversation window from 10 to 12 messages and increased the persona prompt cap so the complete companion rules are not truncated.
+- Broadened group-memory summarization to retain durable shared topics, group plans, agreements and in-jokes, while keeping the existing privacy exclusions and separate per-user FC Mobile preference notes.
+- No new provider, paid API, database, external service, or Amvera setting was added.
+- CI tests cover non-game conversational eligibility, noise rejection and ambient participation outside FC Mobile.
+- Production behavior still requires a Telegram smoke test after Amvera deploy; a GitHub CI pass alone cannot verify the running instance.
