@@ -17,7 +17,7 @@ from .storage import (
     mark_promo_alert_delivery_sent, mark_promo_alert_delivery_failed,
     finalize_promo_alert_if_delivered,
 )
-from .logic import is_fc_topic, is_bot_name_call, is_recent_bot_followup, is_conversation_candidate, should_spontaneously_reply
+from .logic import is_bot_name_call, is_recent_bot_followup, is_conversation_candidate, should_spontaneously_reply
 from .ai import reply, summarize, summarize_user_preferences, ProviderError
 from .monitor import monitor_loop, format_news_digest, format_sources_status
 from .agent import gather_context
@@ -150,7 +150,7 @@ async def handle_command(message, command, args):
         return
 
     if command == "start":
-        await send(chat_id, f"Я {BOT_NAME} — свой человек в чате FC Mobile. Обсуждаю карточки, составы и тактики, могу пошутить и иногда сам вклиниться в тему.\n/help", message.get("message_id"))
+        await send(chat_id, f"Я {BOT_NAME} — свой человек в чате. FC Mobile знаю хорошо, но поговорить могу не только об игре: новости, техника, кино, повседневные темы и всякое интересное. Иногда сам подключаюсь к беседе, но без спама.\n/help", message.get("message_id"))
     elif command == "help":
         await send(chat_id, "/status — настройки чата\n/on, /off — включить или выключить меня (админы)\n/activity 0-50 — шанс моей инициативы (админы)\n/persona текст — мой характер (админы)\n/memory — память группы (админы)\n/forget — очистить память группы (админы)\n/myprofile — твои игровые предпочтения\n/forgetme — удалить твою заметку предпочтений\n/clear — очистить историю и память группы (админы)\n/stats — твоя статистика в чате\n/top — рейтинг активности\n/news — свежие новости FC Mobile\n/sources — источники и время обновления\n/players имя — найти карточки игрока\n/compare игрок 1 vs игрок 2 — сравнить карты\n/refresh имя — обновить карточку (админы)\n/poll вопрос | вариант 1 | вариант 2 — опрос (админ)\n\nУпомяни меня или ответь на моё сообщение, чтобы вызвать меня напрямую.", message.get("message_id"))
     elif command == "news":
