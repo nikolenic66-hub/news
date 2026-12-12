@@ -1,6 +1,6 @@
 # Васёк — AI companion for FC Mobile groups
 
-Russian-speaking AI group participant. It discusses FC Mobile, cards/OVR, lineups, tactics and gameplay, remembers limited group context, and avoids noisy chatter.
+Russian-speaking AI group companion. FC Mobile is its specialty, but it can naturally join everyday conversations, discuss ideas, joke, disagree, remember shared group context, and stay quiet when it has nothing useful to add.
 
 ## BotFather and Telegram
 1. Create a bot with BotFather and save the token.
@@ -25,7 +25,7 @@ Build from this repository using Dockerfile. Set the environment variables below
 | GROQ_VISION_MODEL | Vision model for image analysis; defaults to `qwen/qwen3.8-27b` |
 | ADMIN_IDS | Optional comma-separated Telegram user IDs, in addition to Telegram group admins |
 | BOT_PERSONA | Default personality |
-| REPLY_PROBABILITY | Chance of unsolicited reply on relevant FC topic, default 0.08, capped at 0.50 |
+| REPLY_PROBABILITY | Chance of unsolicited participation in a substantive group conversation, default 0.12, capped at 0.50 |
 | MAX_HISTORY | Recent context size, 6–30 messages |
 | DB_PATH | SQLite file path, default /data/chatmate.sqlite3 (Amvera persistent data mount); DATABASE_URL is not used by this SQLite build |
 
