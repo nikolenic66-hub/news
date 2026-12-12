@@ -16,11 +16,12 @@ from .storage import (
     get_recent_promo_codes,
     save_intel_item,
     save_promo_code,
+    get_pending_promo_alerts,
 )
 
 log = logging.getLogger("vasek.monitor")
 
-PROMO_CHECK_SECONDS = 8640  # 10 checks per day
+PROMO_CHECK_SECONDS = 600  # scan every 10 minutes
 NEWS_CHECK_SECONDS = 900  # refresh recent game news every 15 minutes
 QUESTION_REFRESH_SECONDS = 90  # question-specific Google News lookup
 _last_question_refresh = 0.0
@@ -213,10 +214,11 @@ async def _get_text(client, url):
 
 
 async def check_promo_codes_once(client, send_alert):
-    """Alert only on codes mentioned in dated, recent promo-code articles.
+    """Collect recent code candidates and retry every undelivered alert.
 
-    Static code-list pages are deliberately not used for alerts: they often retain
-    old codes and provide no trustworthy publication/creation timestamp.
+    A code and its alert are committed together. Delivery is delegated to the
+    persistent per-chat outbox so a Telegram outage or process restart does not
+    permanently lose a notification.
     """
     new_codes = 0
     for source_name, url, kind in NEWS_FEEDS:
@@ -226,19 +228,29 @@ async def check_promo_codes_once(client, send_alert):
             feed = await _get_text(client, url)
             for entry in parse_rss(feed):
                 for code in _codes_from_recent_article(entry):
-                    inserted = await save_promo_code(code, source_name, entry["url"])
+                    alert_text = (
+                        "🚨 Возможный новый промокод FC Mobile: " + code + "\n"
+                        "Дата публикации: " + (entry.get("published") or "не указана") + "\n"
+                        "Публикация: " + entry["title"][:250] + "\n"
+                        "Источник: " + entry["url"] + "\n"
+                        "Активировать: https://redeem.fcm.ea.com/\n"
+                        "Код найден в свежей публикации за последние 48 часов; действительность проверь на странице EA."
+                    )
+                    inserted = await save_promo_code(
+                        code, source_name, entry["url"], alert_text=alert_text
+                    )
                     if inserted:
                         new_codes += 1
-                        await send_alert(
-                            "🚨 Возможный новый промокод FC Mobile: " + code + "\n"
-                            "Дата публикации: " + (entry.get("published") or "не указана") + "\n"
-                            "Публикация: " + entry["title"][:250] + "\n"
-                            "Источник: " + entry["url"] + "\n"
-                            "Активировать: https://redeem.fcm.ea.com/\n"
-                            "Код найден в свежей публикации за последние 48 часов; действительность проверь на странице EA."
-                        )
         except Exception:
             log.exception("Promo-code feed failed: %s", source_name)
+
+    # Retry pending alerts even when this scan found no new code. A notification
+    # remains pending until every currently queued group delivery succeeds.
+    for code, alert_text in await get_pending_promo_alerts(20):
+        try:
+            await send_alert(alert_text, code=code)
+        except Exception:
+            log.exception("Promo-code alert delivery failed for %s", code)
     return new_codes
 
 
