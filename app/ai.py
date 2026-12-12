@@ -238,10 +238,25 @@ async def summarize_user_preferences(memory, messages):
     if not messages:
         return memory or ""
     excerpts = []
+    relevant = re.compile(
+        r"fc\\s*mobile|фкм|фк\\s*мобайл|h2h|vsa|manager mode|овр|карточ|состав|"
+        r"позици|тактик|дриблинг|промокод|игрок|быстрее отвеч|короче отвеч|подробн|"
+        r"без мата|не матер|юмор|сарказм",
+        re.IGNORECASE,
+    )
+    sensitive = re.compile(
+        r"здоров|лекар|диагноз|адрес|телефон|парол|секрет|паспорт|банков|карта\\s+банка|"
+        r"зарплат|доход|долг|политик|религи|почт[аы]\\s*[:=]",
+        re.IGNORECASE,
+    )
     for item in messages[-30:]:
         value = str(item.get("content") or "").strip()
-        if value:
-            excerpts.append(value[:500])
+        if not value or not relevant.search(value) or sensitive.search(value):
+            continue
+        value = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[контакт скрыт]", value, flags=re.I)
+        value = re.sub(r"https?://\\S+", "[ссылка скрыта]", value)
+        value = re.sub(r"\\b\\+?\\d[\\d ()-]{7,}\\d\\b", "[номер скрыт]", value)
+        excerpts.append(value[:350])
     if not excerpts:
         return memory or ""
     prompt = (
