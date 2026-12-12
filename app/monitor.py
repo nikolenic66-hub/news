@@ -261,12 +261,12 @@ async def check_promo_codes_once(client, send_alert):
                         continue
                     seen_this_cycle.add(code)
                     alert_text = (
-                        "🚨 Возможный новый промокод FC Mobile: " + code + "\\n"
-                        "Дата публикации: " + (entry.get("published") or "не указана") + "\\n"
-                        "Публикация: " + entry["title"][:250] + "\\n"
-                        "Источник поиска: " + source_name + "\\n"
-                        "Ссылка: " + entry["url"] + "\\n"
-                        "Активировать: https://redeem.fcm.ea.com/\\n"
+                        "🚨 Возможный новый промокод FC Mobile: " + code + "\n"
+                        "Дата публикации: " + (entry.get("published") or "не указана") + "\n"
+                        "Публикация: " + entry["title"][:250] + "\n"
+                        "Источник поиска: " + source_name + "\n"
+                        "Ссылка: " + entry["url"] + "\n"
+                        "Активировать: https://redeem.fcm.ea.com/\n"
                         "Код найден в свежей публикации за последние 48 часов; действительность проверь на странице EA."
                     )
                     inserted = await save_promo_code(
