@@ -168,6 +168,13 @@ async def reply(messages, persona, image_data=None, image_mime='image/jpeg'):
             model=GROQ_MODEL,
         )
     else:
+        user_question = next(
+            (
+                str(item.get("content")) for item in reversed(request_messages)
+                if item.get("role") == "user" and isinstance(item.get("content"), str)
+            ),
+            "",
+        )
         # Pass 1: extract only what is visibly legible in the complete screenshot.
         extraction_prompt = (
             "ЭТАП 1 — ЧЕРНОВОЕ РАСПОЗНАВАНИЕ FC MOBILE. Составь список видимых карточек: "
