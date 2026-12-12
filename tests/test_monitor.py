@@ -129,6 +129,9 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn("СВЕЖИХ ПУБЛИКАЦИЙ НЕ НАЙДЕНО", context)
         self.assertIn("свежий факт сейчас подтвердить не удалось", context)
+    def test_promo_scan_interval_is_ten_minutes(self):
+        self.assertEqual(monitor.PROMO_CHECK_SECONDS, 600)
+
 
 if __name__ == "__main__":
     unittest.main()
