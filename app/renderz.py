@@ -57,7 +57,7 @@ async def _load_persistent_cache(cache_key: str):
 
 async def _load_cached_cards(player_query: str):
     """Return fresh, previously parsed cards matching every requested name token."""
-    requested_ovr_match = re.search(r"\\b(\\d{2,3})\\b", player_query or "")
+    requested_ovr_match = re.search(r"\b(\d{2,3})\b", player_query or "")
     requested_ovr = int(requested_ovr_match.group(1)) if requested_ovr_match else None
     query_tokens = [token for token in _search_tokens(player_query) if not token.isdigit()]
     if not query_tokens:
