@@ -160,8 +160,8 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
             <source url="https://example.com">Example</source>
         </item></channel></rss>"""
         alert = AsyncMock()
-        with patch.object(monitor, "_get_text", new=AsyncMock(side_effect=[empty_feed, bing_feed])) as fetch, \\
-             patch.object(monitor, "save_promo_code", new=AsyncMock(return_value=True)) as save, \\
+        with patch.object(monitor, "_get_text", new=AsyncMock(side_effect=[empty_feed, bing_feed])) as fetch, \
+             patch.object(monitor, "save_promo_code", new=AsyncMock(return_value=True)) as save, \
              patch.object(monitor, "get_pending_promo_alerts", new=AsyncMock(return_value=[("FRIDAYFRENZY", "alert text")])):
             count = await monitor.check_promo_codes_once(object(), alert)
 
@@ -183,8 +183,8 @@ class MonitorParsingTests(unittest.IsolatedAsyncioTestCase):
             <source url="https://fcmhub.com/codes">FCMHub</source>
         </item></channel></rss>"""
         alert = AsyncMock()
-        with patch.object(monitor, "_get_text", new=AsyncMock(return_value=restricted_feed)), \\
-             patch.object(monitor, "save_promo_code", new=AsyncMock()) as save, \\
+        with patch.object(monitor, "_get_text", new=AsyncMock(return_value=restricted_feed)), \
+             patch.object(monitor, "save_promo_code", new=AsyncMock()) as save, \
              patch.object(monitor, "get_pending_promo_alerts", new=AsyncMock(return_value=[])):
             count = await monitor.check_promo_codes_once(object(), alert)
         self.assertEqual(count, 0)
