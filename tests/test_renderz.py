@@ -10,6 +10,7 @@ from email.utils import format_datetime
 
 from app.renderz import (
     _detail_fields,
+    compare_player_context,
     _extract_search_query,
     _format_card,
     _player_links,
@@ -189,6 +190,30 @@ class RenderZParsingTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await renderz._load_cached_cards("Ronaldo"), [])
             finally:
                 renderz.DB_PATH = old_path
+
+    async def test_comparison_uses_only_common_verified_fields(self):
+        cards = {
+            "Messi": [{
+                "card": {"url":"https://renderz.app/player/messi","label":"115 RW Messi","ovr":115,"position":"RW","PAC":140,"SHO":150,"PAS":160},
+                "detail": {"name":"Lionel Messi","program":"Icons"},
+                "fetched_at": time.time(),
+            }],
+            "Ronaldo": [{
+                "card": {"url":"https://renderz.app/player/ronaldo","label":"116 ST Ronaldo","ovr":116,"position":"ST","PAC":145,"SHO":155,"DEF":80},
+                "detail": {"name":"Cristiano Ronaldo","program":"Icons"},
+                "fetched_at": time.time(),
+            }],
+        }
+        async def fake_cards(name):
+            return cards.get(name, [])
+        with patch.object(renderz, "player_context", new=AsyncMock(return_value="verified")), \
+             patch.object(renderz, "_load_cached_cards", new=AsyncMock(side_effect=fake_cards)):
+            result = await compare_player_context("Compare Messi vs Ronaldo", object())
+        self.assertIn("115 OVR", result)
+        self.assertIn("116 OVR", result)
+        self.assertIn("PAC: 140 против 145", result)
+        self.assertNotIn("DEF:", result)
+        self.assertIn("разница", result)
 
     async def test_secondary_search_excludes_stale_undated_and_future_publications(self):
         from unittest.mock import AsyncMock
