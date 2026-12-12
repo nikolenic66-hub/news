@@ -17,7 +17,7 @@ from .storage import (
     mark_promo_alert_delivery_sent, mark_promo_alert_delivery_failed,
     finalize_promo_alert_if_delivered,
 )
-from .logic import is_fc_topic, is_bot_name_call, is_recent_bot_followup, should_spontaneously_reply
+from .logic import is_fc_topic, is_bot_name_call, is_recent_bot_followup, is_conversation_candidate, should_spontaneously_reply
 from .ai import reply, summarize, summarize_user_preferences, ProviderError
 from .monitor import monitor_loop, format_news_digest, format_sources_status
 from .agent import gather_context
@@ -369,7 +369,7 @@ async def handle_message(message):
         # A captionless image inherits the topic only from the immediate
         # recent chat context; this adds no extra model call.
         topic_signal = text_in or " ".join(item["content"] for item in recent_history[-4:])
-        eligible = has_image or is_fc_topic(text_in)
+        eligible = has_image or is_conversation_candidate(text_in)
         if not eligible or not should_spontaneously_reply(
             topic_signal, chance, random.random(), elapsed,
             previous_role=previous_role, reply_to_human=reply_to_human,
@@ -456,6 +456,16 @@ async def handle_message(message):
             "content": (
                 "ЖЁСТКОЕ ПРАВИЛО КАРТОЧНЫХ ДАННЫХ: отвечай только по подтверждённым карточкам и полям. "
                 "Если нужного поля нет, прямо скажи об этом. Сравнение не означает автоматически, что одна карта лучше."
+            ),
+        })
+    if not direct:
+        prompt.insert(0, {
+            "role": "system",
+            "content": (
+                "РЕЖИМ НЕНАВЯЗЧИВОГО УЧАСТИЯ: это не прямой вызов, а возможность присоединиться к общей беседе. "
+                "Учитывай последние реплики целиком и отвечай только если можешь добавить что-то уместное, конкретное и новое. "
+                "Не перехватывай личный диалог, не повторяй чужие ответы и не делай вид, что вопрос адресован тебе. "
+                "Если ценного вклада нет — верни ровно [SKIP], без пояснений."
             ),
         })
     if direct:
