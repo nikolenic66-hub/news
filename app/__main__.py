@@ -436,49 +436,26 @@ async def handle_message(message):
             + ". Отвечай именно этому участнику; не приписывай ему сообщения остальных людей."
         ),
     })
-    intel_context = await build_intel_context(text_in or ("FC Mobile: анализ изображения" if has_image else ""), HTTP)
-    if intel_context:
-        prompt.insert(0, {"role": "system", "content": intel_context})
+    retrieval_query = text_in or ("FC Mobile: анализ изображения" if has_image else "")
+    retrieval = await gather_context(retrieval_query, HTTP)
+    if retrieval.get("context"):
+        prompt.insert(0, {"role": "system", "content": retrieval["context"]})
     if not has_image and is_player_data_question(text_in):
-        # Player facts are a hard-gated data task: never let the language model
-        # answer from memory when RenderZ did not return a verified card.
-        try:
-            card_context = await player_context(text_in, HTTP)
-        except Exception:
-            log.exception("RenderZ player lookup failed")
-            card_context = ""
-        if not is_verified_player_context(card_context):
-            # RenderZ is the primary source for exact card figures. When it
-            # fails or returns no match, use a secondary publication search and
-            # keep the conversation flowing, but do not present snippets as
-            # verified card stats.
-            try:
-                secondary_context = await secondary_player_search(text_in, HTTP)
-            except Exception:
-                log.exception("Secondary player search failed")
-                secondary_context = "Вторичный поиск публикаций не сработал."
+        if not retrieval.get("verified_player_data"):
             prompt.insert(0, {
                 "role": "system",
                 "content": (
-                    "ЗАПРОС О КАРТОЧКЕ ИГРОКА: RenderZ не подтвердил карточку в этот раз. "
-                    "Продолжай отвечать естественно, не превращай это в шаблонный отказ. "
-                    "Можно использовать найденные ниже публикации/ссылки как подсказки для дальнейшей проверки, "
-                    "но они не являются подтверждённой карточкой. НЕ называй точные OVR, характеристики, ранги, "
-                    "цены или программу карты, если они не подтверждены карточкой RenderZ. "
-                    "Если вопрос требует точных цифр, коротко объясни, что пока не удалось подтвердить, "
-                    "и предложи уточнить версию карты/имя либо открыть ссылку из результатов. "
-                    "Не выдумывай и не утверждай, что проверил карточку, если этого не было.\\n"
-                    + "Результат RenderZ: " + (card_context or "пустой ответ") + "\\n"
-                    + secondary_context
+                    "ЗАПРОС О КАРТОЧКЕ ИГРОКА: точные данные RenderZ не подтверждены. "
+                    "Не называй точные OVR, характеристики, ранг, цену или программу из памяти модели. "
+                    "Вторичные публикации — только наводки, не доказательство. "
+                    "Коротко объясни, какие данные удалось подтвердить, а какие нет."
                 ),
             })
         prompt.insert(0, {
             "role": "system",
             "content": (
-                card_context
-                + "\n\nЖЁСТКОЕ ПРАВИЛО: отвечай на вопрос об игроке только по карточкам и полям, "
-                "которые явно перечислены выше. Не добавляй цифры, ранги, тренировку, цену, программу "
-                "или характеристики из памяти модели. Если карточка не та или нужного поля нет — скажи об этом."
+                "ЖЁСТКОЕ ПРАВИЛО КАРТОЧНЫХ ДАННЫХ: отвечай только по подтверждённым карточкам и полям. "
+                "Если нужного поля нет, прямо скажи об этом. Сравнение не означает автоматически, что одна карта лучше."
             ),
         })
     if direct:
