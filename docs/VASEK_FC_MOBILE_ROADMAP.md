@@ -530,5 +530,6 @@ Implemented on branch vasek-ai-upgrade-2026-12; see [VASEK_AI_UPGRADE_2026-12.md
 - Promo-code scans every 10 minutes with Google + Bing RSS, ISO dates, Russian/English wording, hyphenated code support and per-cycle deduplication.
 - Added durable per-chat alert outbox and retries for failed Telegram sends.
 - Secondary player-news fallback now rejects stale, undated and implausibly future-dated results.
+- Verified RenderZ query context is cached in SQLite across restarts with positive/negative TTLs; this is not yet a complete structured card catalog.
 
 Still not implemented: structured local player-card database, robust comparisons/recommendations, multi-stage squad screenshot extraction, autonomous bounded tool loop, and live Amvera smoke test. Do not mark the full Vasek 2.0 roadmap complete based on this increment.
