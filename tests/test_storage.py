@@ -45,6 +45,18 @@ class PersistentActivityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("player_card_search_cache", tables)
         self.assertIn("player_cards", tables)
 
+    async def test_private_user_memory_is_isolated_and_cleared(self):
+        await storage.save_user_memory(-100, 11, "Предпочитает H2H и быстрые ответы")
+        await storage.save_user_memory(-100, 22, "Играет в VSA")
+        self.assertEqual(await storage.get_user_memory(-100, 11), "Предпочитает H2H и быстрые ответы")
+        self.assertEqual(await storage.get_user_memory(-100, 22), "Играет в VSA")
+        self.assertEqual(len(await storage.user_history(-100, 11)), 0)
+        await storage.clear_user_memory(-100, 11)
+        self.assertEqual(await storage.get_user_memory(-100, 11), "")
+        await storage.save_user_memory(-100, 22, "Играет в VSA")
+        await storage.clear_chat(-100)
+        self.assertEqual(await storage.get_user_memory(-100, 22), "")
+
     async def test_clear_chat_resets_activity(self):
         await storage.add_message(-100, 7, "p", "Игрок", "user", "Привет")
         await storage.clear_chat(-100)
