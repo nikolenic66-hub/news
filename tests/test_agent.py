@@ -1,4 +1,7 @@
+import os
 import unittest
+
+os.environ.setdefault("DB_PATH", ":memory:")
 from unittest.mock import AsyncMock, patch
 
 from app import agent
