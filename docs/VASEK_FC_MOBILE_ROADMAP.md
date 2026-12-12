@@ -539,11 +539,12 @@ At the end of the first reliability increment (before the stage-two work below),
 
 Implemented on branch `vasek-ai-stage2` after merging the first reliability increment into `main`.
 
-- **Player data:** bounded public RenderZ pagination now continues through the available pages instead of stopping at the first matching page; exact card versions are stored in the structured SQLite cache. Admin `/refresh имя` invalidates the requested cached query/card records before fetching again, with a five-minute per-chat cooldown.
+- **Player data:** bounded public RenderZ pagination now continues through available pages for alternate card versions; multi-player searches share list-page requests and reserve one result per requested player. Exact card versions are stored in the structured SQLite cache. Admin `/refresh имя` invalidates requested cached query/card records before fetching again, with a five-minute per-chat cooldown.
+- **Promo context:** recent-code context now uses `last_seen` within 48 hours rather than `first_seen` within 30 days, and explicitly labels codes as recently mentioned, not verified active.
 - **Comparison:** `/players имя` and `/compare игрок 1 vs игрок 2` expose verified card records and numeric field differences. Optional H2H, VSA and Manager Mode heuristics are explicitly labelled estimates and are calculated only from available fields; they are not represented as the game's formula.
 - **Screenshot analysis:** vision requests use a two-pass flow: full-image extraction, then a second verification pass over four enlarged image crops. Unreadable OVR fields must remain unconfirmed. Pillow is used locally; no external OCR service or paid API was added.
 - **Bounded retrieval agent:** `app/agent.py` selects only the existing RenderZ, Bing News RSS and fresh FC Mobile intel adapters, with a hard maximum of three retrieval calls. The model cannot select arbitrary URLs or execute arbitrary tools. Source verification remains in code.
-- **Memory:** group memory remains separate from a new per-user preference note. The individual note is restricted to non-sensitive gaming preferences and response style, injected only for its author, and can be inspected with `/myprofile` or deleted with `/forgetme`. Group admins can still use `/forget` and `/clear`.
+- **Memory:** group memory remains separate from a new per-user preference note. The individual note is restricted to non-sensitive gaming preferences and response style, locally filters unrelated/sensitive content and redacts contact-like data before summarization, is injected only for its author, and can be inspected with `/myprofile` or deleted with `/forgetme`. Group admins can still use `/forget` and `/clear`.
 
 ### Stage 2 limitations and release gates
 
