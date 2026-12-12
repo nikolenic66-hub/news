@@ -40,6 +40,9 @@ class PersistentActivityTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("tournaments", tables)
         self.assertNotIn("tournament_entries", tables)
         self.assertNotIn("tournament_missed", tables)
+        self.assertIn("promo_alerts", tables)
+        self.assertIn("promo_alert_deliveries", tables)
+        self.assertIn("player_card_search_cache", tables)
 
     async def test_clear_chat_resets_activity(self):
         await storage.add_message(-100, 7, "p", "Игрок", "user", "Привет")
