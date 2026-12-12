@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import aiosqlite
 import email.utils
+import json
 import logging
 import re
 import time
@@ -52,6 +53,64 @@ async def _load_persistent_cache(cache_key: str):
     if age < 0 or age >= ttl:
         return None
     return context
+
+
+async def _load_cached_cards(player_query: str):
+    """Return fresh, previously parsed cards matching every requested name token."""
+    requested_ovr_match = re.search(r"\\b(\\d{2,3})\\b", player_query or "")
+    requested_ovr = int(requested_ovr_match.group(1)) if requested_ovr_match else None
+    query_tokens = [token for token in _search_tokens(player_query) if not token.isdigit()]
+    if not query_tokens:
+        return []
+    try:
+        async with aiosqlite.connect(DB_PATH, timeout=10) as db:
+            rows = await (await db.execute(
+                "SELECT card_json,detail_json,fetched_at FROM player_cards WHERE fetched_at>=?",
+                (time.time() - CACHE_TTL,),
+            )).fetchall()
+    except Exception as exc:
+        log.debug("Structured player cache read unavailable: %s", type(exc).__name__)
+        return []
+    matches = []
+    now = time.time()
+    for card_json, detail_json, fetched_at in rows:
+        if now - float(fetched_at) < 0:
+            continue
+        try:
+            card = json.loads(card_json)
+            detail = json.loads(detail_json)
+        except (TypeError, ValueError):
+            continue
+        if requested_ovr is not None and int(card.get("ovr", 0)) != requested_ovr:
+            continue
+        name = detail.get("name") or " ".join((card.get("label") or "").split()[2:])
+        if all(token in _search_tokens(name) for token in query_tokens):
+            matches.append({"card": card, "detail": detail, "fetched_at": float(fetched_at)})
+    matches.sort(key=lambda item: item["fetched_at"], reverse=True)
+    return matches[:MAX_RESULTS]
+
+
+async def _save_player_card(card: dict, detail: dict):
+    """Persist only parsed public card fields and their source URL, never raw page HTML."""
+    label_parts = (card.get("label") or "").split()
+    fallback_name = " ".join(label_parts[2:]) if len(label_parts) > 2 else " ".join(label_parts)
+    player_name = (detail.get("name") or fallback_name)[:120]
+    try:
+        async with aiosqlite.connect(DB_PATH, timeout=10) as db:
+            await db.execute(
+                "INSERT INTO player_cards(card_url,player_name,ovr,position,card_json,detail_json,fetched_at) "
+                "VALUES(?,?,?,?,?,?,?) ON CONFLICT(card_url) DO UPDATE SET "
+                "player_name=excluded.player_name,ovr=excluded.ovr,position=excluded.position,"
+                "card_json=excluded.card_json,detail_json=excluded.detail_json,fetched_at=excluded.fetched_at",
+                (
+                    card["url"], player_name, int(card.get("ovr", 0)), card.get("position", ""),
+                    json.dumps(card, ensure_ascii=False), json.dumps(detail or {}, ensure_ascii=False), time.time(),
+                ),
+            )
+            await db.commit()
+    except Exception as exc:
+        # The card cache is an optimization; a failed write must not block a live answer.
+        log.debug("Structured player cache write unavailable: %s", type(exc).__name__)
 
 
 async def _save_persistent_cache(cache_key: str, context: str):
@@ -440,9 +499,18 @@ async def player_context(message: str, client) -> str:
     # the returned visible card labels actually match the requested words.
     errors = []
     cards_by_url = {}
+    details_by_url = {}
     successful_fetch = False
     found_query_count = 0
     for player_query in search_queries:
+        cached_cards = await _load_cached_cards(player_query)
+        if cached_cards:
+            found_query_count += 1
+            for cached in cached_cards:
+                card = cached["card"]
+                cards_by_url.setdefault(card["url"], card)
+                details_by_url[card["url"]] = cached["detail"]
+            continue
         matched = []
         for page_number in range(1, MAX_SEARCH_PAGES + 1):
             url = PLAYERS_URL if page_number == 1 else f"{PLAYERS_URL}?page={page_number}"
@@ -484,14 +552,16 @@ async def player_context(message: str, client) -> str:
 
     log.info("RenderZ parsed %s matching player card(s) for query=%r", len(cards), query)
     blocks = []
-    # Fetch only the best matching page, keeping request volume low.
-    for card in cards[:2]:
-        detail = {}
-        try:
-            detail_page = await _get_page(client, card["url"])
-            detail = _detail_fields(detail_page)
-        except Exception:
-            pass
+    # Fetch a bounded number of details; cached cards avoid repeat page requests.
+    for card in cards[:MAX_RESULTS]:
+        detail = details_by_url.get(card["url"], {})
+        if not detail:
+            try:
+                detail_page = await _get_page(client, card["url"])
+                detail = _detail_fields(detail_page)
+            except Exception:
+                detail = {}
+        await _save_player_card(card, detail)
         blocks.append(_format_card(card, detail))
 
     context = (
