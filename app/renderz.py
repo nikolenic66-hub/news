@@ -65,7 +65,7 @@ async def _load_cached_cards(player_query: str):
     try:
         async with aiosqlite.connect(DB_PATH, timeout=10) as db:
             rows = await (await db.execute(
-                "SELECT card_json,detail_json,fetched_at FROM player_cards WHERE fetched_at>=?",
+                "SELECT card_json,detail_json,fetched_at FROM player_cards WHERE fetched_at>=? ORDER BY fetched_at DESC LIMIT 500",
                 (time.time() - CACHE_TTL,),
             )).fetchall()
     except Exception as exc:
@@ -97,6 +97,7 @@ async def _save_player_card(card: dict, detail: dict):
     player_name = (detail.get("name") or fallback_name)[:120]
     try:
         async with aiosqlite.connect(DB_PATH, timeout=10) as db:
+            await db.execute("DELETE FROM player_cards WHERE fetched_at<?", (time.time() - 30 * 24 * 3600,))
             await db.execute(
                 "INSERT INTO player_cards(card_url,player_name,ovr,position,card_json,detail_json,fetched_at) "
                 "VALUES(?,?,?,?,?,?,?) ON CONFLICT(card_url) DO UPDATE SET "
@@ -117,6 +118,7 @@ async def _save_persistent_cache(cache_key: str, context: str):
     """Persist only bounded, source-grounded query context; never store raw pages."""
     try:
         async with aiosqlite.connect(DB_PATH, timeout=10) as db:
+            await db.execute("DELETE FROM player_card_search_cache WHERE fetched_at<?", (time.time() - 7 * 24 * 3600,))
             await db.execute(
                 "INSERT INTO player_card_search_cache(cache_key,context,fetched_at) VALUES(?,?,?) "
                 "ON CONFLICT(cache_key) DO UPDATE SET context=excluded.context,fetched_at=excluded.fetched_at",
