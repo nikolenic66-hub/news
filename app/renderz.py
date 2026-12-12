@@ -424,7 +424,7 @@ async def refresh_player_query(message: str, client) -> str:
     if len(query) < 2:
         return "Укажи имя игрока для обновления."
     key = query.casefold()
-    aliases = {"месси":"messi","роналду":"ronaldo","роналдо":"ronaldo","холанд":"haaland","мбаппе":"mbappe","беллингем":"bellingham","винисиус":"vinicius","салах":"salah","кейн":"kane","ямал":"yamal","родри":"rodri","фоден":"foden","неймар":"neymar","эссьен":"essien","руни":"rooney","фердинанд":"ferdinand","зидан":"zidane","кака":"kaka","рибери":"ribery"}
+    aliases = {"месси":"messi","дейк":"dijk","дэйк":"dijk","роналду":"ronaldo","роналдо":"ronaldo","холанд":"haaland","мбаппе":"mbappe","беллингем":"bellingham","винисиус":"vinicius","салах":"salah","кейн":"kane","ямал":"yamal","родри":"rodri","фоден":"foden","неймар":"neymar","эссьен":"essien","руни":"rooney","фердинанд":"ferdinand","зидан":"zidane","кака":"kaka","рибери":"ribery"}
     normalized = " ".join(aliases.get(token.casefold(), _transliterate_name_token(token)) for token in query.split())
     tokens = [token for token in _search_tokens(normalized) if not token.isdigit()]
     _cache.pop(key, None)
